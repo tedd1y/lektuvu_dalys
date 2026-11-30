@@ -47,11 +47,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (!$klaidos) {
             $stmt = $pdo->prepare(
-                'UPDATE preke SET pavadinimas = ?, gamintojas = ?, modelis = ?, kaina = ?, kiekis = ?, pristatymas = ?
+                'UPDATE preke SET pavadinimas = ?, kategorija = ?, gamintojas = ?, modelis = ?, kaina = ?, kiekis = ?, pristatymas = ?
                  WHERE prekes_id = ? AND tiekejo_id = ?'
             );
             $stmt->execute([
                 $laukai['pavadinimas'],
+                $laukai['kategorija'],
                 arbaNull($laukai['gamintojas']),
                 arbaNull($laukai['modelis']),
                 $kaina,
@@ -88,6 +89,7 @@ $dalys = $stmt->fetchAll();
 function reiksmes(array $d): array {
     return [
         'pavadinimas' => $d['pavadinimas'],
+        'kategorija'  => $d['kategorija'] ?? '',
         'gamintojas'  => $d['gamintojas'] ?? '',
         'modelis'     => $d['modelis'] ?? '',
         'kaina'       => number_format((float)$d['kaina'], 2, ',', ''),
@@ -109,6 +111,7 @@ function dalisLaukai(PDO $pdo, int $id, array $v, array $kl): string {
         . $l('kaina', 'Kaina', ['inputmode' => 'decimal', 'required' => true, 'priedas' => '€'])
         . $l('kiekis', 'Kiekis sandėlyje', ['type' => 'number', 'min' => 0, 'required' => true, 'priedas' => 'vnt.'])
         . '</div><div class="grid gap-4 sm:grid-cols-2">'
+        . $l('kategorija', 'Kategorija', ['maxlength' => 100, 'required' => true, 'list' => 'kategorijos'])
         . pasirinkimas('pristatymas', 'Pristatymo laikas', pristatymoParinktys($pdo), $v['pristatymas'],
             ['id' => "pristatymas-$id", 'required' => true, 'klaida' => $kl['pristatymas'] ?? null])
         . '</div>';
@@ -129,12 +132,13 @@ require __DIR__ . '/../includes/header.php';
 <?php else: ?>
     <div class="<?= LENTELES_REMAS ?>">
         <table class="<?= LENTELE ?>">
-            <?= lentelesGalva(['Pavadinimas', 'Gamintojas', 'Modelis', 'Kaina' => 'right', 'Sandėlyje' => 'right', 'Pristatymas' => 'right', 'Užsakymuose' => 'center', 'Veiksmai' => 'paslepta']) ?>
+            <?= lentelesGalva(['Pavadinimas', 'Kategorija', 'Gamintojas', 'Modelis', 'Kaina' => 'right', 'Sandėlyje' => 'right', 'Pristatymas' => 'right', 'Užsakymuose' => 'center', 'Veiksmai' => 'paslepta']) ?>
             <tbody class="divide-y divide-slate-100">
                 <?php foreach ($dalys as $d): ?>
                     <?php $id = (int)$d['prekes_id']; $pav = $d['pavadinimas']; ?>
                     <tr id="d<?= $id ?>" class="<?= LENTELES_EILUTE ?>">
                         <td class="px-4 py-3 font-medium"><?= htmlspecialchars($pav) ?></td>
+                        <td class="px-4 py-3 text-slate-600"><?= htmlspecialchars($d['kategorija'] !== '' ? $d['kategorija'] : '—') ?></td>
                         <td class="px-4 py-3"><?= htmlspecialchars($d['gamintojas'] ?? '—') ?></td>
                         <td class="px-4 py-3"><?= htmlspecialchars($d['modelis'] ?? '—') ?></td>
                         <td class="whitespace-nowrap px-4 py-3 text-right"><?= eur($d['kaina']) ?></td>
@@ -165,6 +169,7 @@ require __DIR__ . '/../includes/header.php';
     </div>
 
     <!-- Redagavimo popup langai -->
+    <?= pasiulymai('kategorijos', kategorijos($pdo)) ?>
     <?php foreach ($dalys as $d): ?>
         <?php
         $id = (int)$d['prekes_id'];

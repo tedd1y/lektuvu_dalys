@@ -194,6 +194,16 @@ function ieskomasPasirinkimas(string $name, string $etikete, array $parinktys, ?
     return !empty($p['be_etiketes']) ? $html : '<div>' . etikete($id, $etikete) . $html . '</div>';
 }
 
+// Pasiūlymų sąrašas laukui (<input list="id">): naršyklė siūlo jau esamas reikšmes, bet leidžia įvesti ir naują
+function pasiulymai(string $id, array $reiksmes): string
+{
+    $html = '<datalist id="' . htmlspecialchars($id) . '">';
+    foreach ($reiksmes as $r) {
+        $html .= '<option' . attr(['value' => $r]) . '>';
+    }
+    return $html . '</datalist>';
+}
+
 function etikete(string $id, string $tekstas, bool $privalomas = false): string
 {
     return '<label for="' . htmlspecialchars($id) . '" class="mb-1 block text-sm font-medium text-slate-700">'

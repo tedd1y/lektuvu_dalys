@@ -5,30 +5,31 @@ require __DIR__ . '/../includes/funkcijos.php';
 
 tikrintiRole('Vadybininkas');
 
-// Filtrai: pavadinimas, tiekėjas, gamintojas, modelis
+// Filtrai: pavadinimas, tiekėjas, kategorija, gamintojas, modelis, pristatymas
 $q          = trim($_GET['q'] ?? '');
 $tiekejoId  = (int)($_GET['tiekejas'] ?? 0);
+$kategorija = trim($_GET['kategorija'] ?? '');
 $gamintojas = trim($_GET['gamintojas'] ?? '');
 $modelis    = trim($_GET['modelis'] ?? '');
 $pristatymoParinktys = pristatymoParinktys($pdo);
 $pristatymas = isset($pristatymoParinktys[$_GET['pristatymas'] ?? '']) ? $_GET['pristatymas'] : '';
-$filtruota  = $q !== '' || $tiekejoId || $gamintojas !== '' || $modelis !== '' || $pristatymas !== '';
+$filtruota  = $q !== '' || $tiekejoId || $kategorija !== '' || $gamintojas !== '' || $modelis !== '' || $pristatymas !== '';
 $dalisId = (int)($_GET['dalis'] ?? 0);
 
 // raktas => [tekstas sąraše, ORDER BY]
 $rikiavimai = [
-    'kaina'        => ['Kaina: nuo mažiausios',     'p.kaina ASC, p.pavadinimas ASC'],
-    'kaina_desc'   => ['Kaina: nuo didžiausios',    'p.kaina DESC, p.pavadinimas ASC'],
-    'pavadinimas'  => ['Pavadinimas: A–Z',          'p.pavadinimas ASC, p.kaina ASC'],
-    'pavadinimas_desc' => ['Pavadinimas: Z–A',      'p.pavadinimas DESC, p.kaina ASC'],
-    'pristatymas'  => ['Greičiausias pristatymas',  'p.pristatymas ASC, p.kaina ASC'],   // ENUM rikiuojamas pagal eilės tvarką
-    'gamintojas'   => ['Gamintojas: A–Z',           'p.gamintojas IS NULL, p.gamintojas ASC, p.kaina ASC'],
-    'modelis'      => ['Modelis: A–Z',              'p.modelis IS NULL, p.modelis ASC, p.kaina ASC'],
+    'kaina'        => ['Kaina ↑',     'p.kaina ASC, p.pavadinimas ASC'],
+    'kaina_desc'   => ['Kaina ↓',    'p.kaina DESC, p.pavadinimas ASC'],
+    'pavadinimas'  => ['Pavadinimas A–Z',          'p.pavadinimas ASC, p.kaina ASC'],
+    'pavadinimas_desc' => ['Pavadinimas Z–A',      'p.pavadinimas DESC, p.kaina ASC'],
+    'pristatymas'  => ['Pristatymas ↑',  'p.pristatymas ASC, p.kaina ASC'],   // ENUM rikiuojamas pagal eilės tvarką
+    'gamintojas'   => ['Gamintojas A–Z',           'p.gamintojas IS NULL, p.gamintojas ASC, p.kaina ASC'],
+    'modelis'      => ['Modelis A–Z',              'p.modelis IS NULL, p.modelis ASC, p.kaina ASC'],
 ];
 $rik = array_key_exists($_GET['rik'] ?? '', $rikiavimai) ? $_GET['rik'] : 'kaina';
 $orderBy = $rikiavimai[$rik][1];
 
-$laukai = 'p.prekes_id, p.pavadinimas, p.gamintojas, p.modelis, p.kaina, p.kiekis, p.pristatymas, p.tiekejo_id,
+$laukai = 'p.prekes_id, p.pavadinimas, p.kategorija, p.gamintojas, p.modelis, p.kaina, p.kiekis, p.pristatymas, p.tiekejo_id,
            COALESCE(n.pavadinimas, CONCAT(n.vardas, " ", n.pavarde)) AS tiekejas';
 
 function likeReiksme(string $s): string {
@@ -40,6 +41,7 @@ $salygos = ['1'];
 $params  = [];
 if ($q !== '')          { $salygos[] = 'p.pavadinimas LIKE ?'; $params[] = likeReiksme($q); }
 if ($tiekejoId)         { $salygos[] = 'p.tiekejo_id = ?';     $params[] = $tiekejoId; }
+if ($kategorija !== '') { $salygos[] = 'p.kategorija LIKE ?';  $params[] = likeReiksme($kategorija); }
 if ($gamintojas !== '') { $salygos[] = 'p.gamintojas LIKE ?';  $params[] = likeReiksme($gamintojas); }
 if ($modelis !== '')    { $salygos[] = 'p.modelis LIKE ?';     $params[] = likeReiksme($modelis); }
 if ($pristatymas !== '') { $salygos[] = 'p.pristatymas = ?';   $params[] = $pristatymas; }
@@ -70,44 +72,35 @@ if ($dalisId) {
 }
 
 if ($pasirinkta) {
-    // Pavadinimo žodžiai (bent 3 raidės) – kiekvienas sutapęs žodis didina panašumą
-    $zodziai = array_unique(array_filter(
-        preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($pasirinkta['pavadinimas'])),
-        fn($z) => mb_strlen($z) >= 3
-    ));
+    // Kitų tiekėjų dalys: pirma – to paties modelio, po jų – tos pačios kategorijos,
+    // paskutinės – dalys be kategorijos (jos rodomos visada, nes jų kategorija nežinoma).
+    // Tuščias pasirinktos dalies modelis / kategorija su niekuo nesutampa.
+    $lygModelis    = trim((string)$pasirinkta['modelis']);
+    $lygKategorija = trim((string)$pasirinkta['kategorija']);
 
-    $balas  = [];
-    $params = [];
-    foreach (array_values($zodziai) as $i => $z) {
-        $balas[]        = "(p.pavadinimas LIKE :z$i)";
-        $params["z$i"] = likeReiksme($z);
-    }
-    // Tas pats modelis ar gamintojas – stiprus panašumo požymis
-    // (COALESCE, nes palyginimas su NULL grąžintų NULL ir „sugadintų“ visą sumą)
-    $balas[] = 'COALESCE(p.modelis = :modelis, 0) * 3';
-    $balas[] = 'COALESCE(p.gamintojas = :gamintojas, 0)';
-    $params['modelis']    = $pasirinkta['modelis'];
-    $params['gamintojas'] = $pasirinkta['gamintojas'];
-    $params['tiekejas']   = $pasirinkta['tiekejo_id'];
-
-    $balasSql = implode(' + ', $balas);
     $stmt = $pdo->prepare(
         "SELECT * FROM (
-             SELECT $laukai, ($balasSql) AS panasumas
+             SELECT $laukai,
+                    COALESCE(:modelis1 <> '' AND p.modelis = :modelis2, 0)          AS tas_pats_modelis,   -- NULL modelis → 0
+                    COALESCE(:kategorija1 <> '' AND p.kategorija = :kategorija2, 0) AS ta_pati_kategorija
              FROM preke p JOIN naudotojas n ON n.naudotojo_id = p.tiekejo_id
              WHERE p.tiekejo_id <> :tiekejas
          ) x
-         WHERE panasumas > 0
-         ORDER BY " . str_replace('p.', 'x.', $orderBy) . "
+         WHERE tas_pats_modelis OR ta_pati_kategorija OR TRIM(kategorija) = ''
+         ORDER BY tas_pats_modelis DESC, ta_pati_kategorija DESC, " . str_replace('p.', 'x.', $orderBy) . "
          LIMIT 20"
     );
-    $stmt->execute($params);
+    $stmt->execute([
+        'modelis1' => $lygModelis, 'modelis2' => $lygModelis,
+        'kategorija1' => $lygKategorija, 'kategorija2' => $lygKategorija,
+        'tiekejas' => $pasirinkta['tiekejo_id'],
+    ]);
     $panasios = $stmt->fetchAll();
 }
 
 // Pagalbinės funkcijos
 function nuoroda(array $keisti): string {
-    $esami = array_intersect_key($_GET, array_flip(['q', 'tiekejas', 'gamintojas', 'modelis', 'pristatymas', 'rik', 'dalis']));
+    $esami = array_intersect_key($_GET, array_flip(['q', 'tiekejas', 'kategorija', 'gamintojas', 'modelis', 'pristatymas', 'rik', 'dalis']));
     $p = array_merge($esami, $keisti);
     return '?' . http_build_query(array_filter($p, fn($v) => $v !== null && $v !== ''));
 }
@@ -118,71 +111,84 @@ require __DIR__ . '/../includes/header.php';
 
 <h1 class="mb-6 text-2xl font-semibold">Dalių paieška</h1>
 
-<!-- Filtrai: 5 stulpelių tinklelis – pavadinimas užima 4, „Ieškoti“ tokio pat pločio kaip rikiavimas po juo -->
-<form method="get" class="mb-6 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+<!-- Filtrai: 6 stulpelių tinklelis – pavadinimas užima 5, „Ieškoti“ tokio pat pločio kaip rikiavimas po juo -->
+<form method="get" class="mb-6 grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
     <?php if ($pasirinkta): ?>
         <!-- keičiant filtrus palyginimas lieka atidarytas -->
         <input type="hidden" name="dalis" value="<?= (int)$pasirinkta['prekes_id'] ?>">
     <?php endif; ?>
-    <div class="flex gap-2 sm:col-span-2 lg:col-span-4">
+    <div class="flex gap-2 sm:col-span-2 lg:col-span-5">
         <?= paieskosLaukas('q', $q, 'Ieškoti pagal pavadinimą…', ['class' => 'flex-1 py-2.5 text-base', 'autofocus' => $q === '' && !$pasirinkta]) ?>
         <?php if ($filtruota): ?>
-            <?= ikonosMygtukas('uzdaryti', 'Išvalyti filtrus', ['href' => nuoroda(['q' => null, 'tiekejas' => null, 'gamintojas' => null, 'modelis' => null, 'pristatymas' => null]), 'class' => 'h-auto w-11']) ?>
+            <?= ikonosMygtukas('uzdaryti', 'Išvalyti filtrus', ['href' => nuoroda(['q' => null, 'tiekejas' => null, 'kategorija' => null, 'gamintojas' => null, 'modelis' => null, 'pristatymas' => null]), 'class' => 'h-auto w-11']) ?>
         <?php endif; ?>
     </div>
     <?= mygtukas('Ieškoti', 'pagrindinis', ['class' => 'w-full sm:col-span-2 lg:col-span-1']) ?>
 
     <?= ieskomasPasirinkimas('tiekejas', 'Tiekėjas', ['' => 'Visi tiekėjai'] + $tiekejai, $tiekejoId ? (string)$tiekejoId : '',
         ['be_etiketes' => true, 'pateikti' => true]) ?>
+    <?= paieskosLaukas('kategorija', $kategorija, 'Kategorija', ['list' => 'kategorijos']) ?>
     <?= paieskosLaukas('gamintojas', $gamintojas, 'Gamintojas') ?>
     <?= paieskosLaukas('modelis', $modelis, 'Modelis') ?>
-    <?= pasirinkimas('pristatymas', 'Pristatymas', ['' => 'Bet koks pristatymas'] + $pristatymoParinktys, $pristatymas,
+    <?= pasirinkimas('pristatymas', 'Pristatymas', ['' => 'Visi pristatymai'] + $pristatymoParinktys, $pristatymas,
         ['be_etiketes' => true, 'onchange' => 'this.form.submit()']) ?>
     <?= pasirinkimas('rik', 'Rikiuoti', array_map(fn($r) => $r[0], $rikiavimai), $rik,
         ['be_etiketes' => true, 'onchange' => 'this.form.submit()']) ?>
+    <?= pasiulymai('kategorijos', kategorijos($pdo)) ?>
 </form>
 
 <?php if ($dalisId && !$pasirinkta): ?>
     <?= pranesimas('Tokia dalis nerasta.', 'klaida') ?>
 <?php endif; ?>
 
-<!-- Palyginimas -->
+<!-- Palyginimas: pasirinkta prekė, po ja – panašių prekių lentelė -->
 <?php if ($pasirinkta): ?>
     <?php
-    $visos     = array_merge([$pasirinkta], $panasios);
-    $pigiausia = min(array_column($visos, 'kaina'));
+    $pigiausia = min(array_column(array_merge([$pasirinkta], $panasios), 'kaina'));
+    $galva = lentelesGalva(['Pavadinimas', 'Kategorija', 'Tiekėjas', 'Gamintojas', 'Modelis', 'Pristatymas' => 'right', 'Kaina' => 'right', 'Sandėlyje' => 'right', 'Veiksmai' => 'paslepta']);
+
+    // Viena prekės eilutė (naudojama abiejose lentelėse)
+    $eilute = function (array $d, string $klase = '') use ($pigiausia, $panasios): string {
+        $pigi = (float)$d['kaina'] == (float)$pigiausia && $panasios;
+        return '<tr class="' . ($klase ?: LENTELES_EILUTE) . '">'
+            . '<td class="px-4 py-3 font-medium">' . htmlspecialchars($d['pavadinimas']) . '</td>'
+            . '<td class="px-4 py-3 text-slate-600">' . htmlspecialchars($d['kategorija'] !== '' ? $d['kategorija'] : '—') . '</td>'
+            . '<td class="px-4 py-3">' . nuorodaTekstu($d['tiekejas'], 'tiekejai.php?id=' . (int)$d['tiekejo_id']) . '</td>'
+            . '<td class="px-4 py-3">' . htmlspecialchars($d['gamintojas'] ?? '—') . '</td>'
+            . '<td class="px-4 py-3">' . htmlspecialchars($d['modelis'] ?? '—') . '</td>'
+            . '<td class="whitespace-nowrap px-4 py-3 text-right">' . htmlspecialchars($d['pristatymas']) . '</td>'
+            . '<td class="whitespace-nowrap px-4 py-3 text-right ' . ($pigi ? 'font-semibold text-green-700' : '') . '">' . eur($d['kaina']) . '</td>'
+            . '<td class="whitespace-nowrap px-4 py-3 text-right">' . likutis($d) . '</td>'
+            . '<td class="px-4 py-3 text-right">' . krepselioMygtukas($d, $d['tiekejas']) . '</td>'
+            . '</tr>';
+    };
     ?>
-    <section class="mb-10 border border-primary-200 bg-white">
+    <section class="mb-6 border border-primary-200 bg-white">
         <div class="flex items-center justify-between gap-4 border-b border-slate-200 px-4 py-3">
-            <h2 class="text-lg font-semibold">Lyginamos prekės</h2>
+            <h2 class="text-lg font-semibold">Lyginama prekė</h2>
             <?= ikonosMygtukas('uzdaryti', 'Uždaryti palyginimą', ['href' => nuoroda(['dalis' => null])], 'begarsis') ?>
         </div>
         <div class="overflow-x-auto">
             <table class="<?= LENTELE ?>">
-                <?= lentelesGalva(['Pavadinimas', 'Tiekėjas', 'Gamintojas', 'Modelis', 'Pristatymas' => 'right', 'Kaina' => 'right', 'Sandėlyje' => 'right', 'Veiksmai' => 'paslepta']) ?>
-                <tbody class="divide-y divide-slate-100">
-                    <?php foreach ($visos as $i => $d): ?>
-                        <tr class="<?= $i === 0 ? 'bg-primary-50' : LENTELES_EILUTE ?>">
-                            <td class="px-4 py-3 font-medium">
-                                <?= htmlspecialchars($d['pavadinimas']) ?>
-                                <?php if ($i === 0): ?><span class="ml-1"><?= zenkliukas('pasirinkta', 'primary') ?></span><?php endif; ?>
-                            </td>
-                            <td class="px-4 py-3"><?= nuorodaTekstu($d['tiekejas'], 'tiekejai.php?id=' . (int)$d['tiekejo_id']) ?></td>
-                            <td class="px-4 py-3"><?= htmlspecialchars($d['gamintojas'] ?? '—') ?></td>
-                            <td class="px-4 py-3"><?= htmlspecialchars($d['modelis'] ?? '—') ?></td>
-                            <td class="whitespace-nowrap px-4 py-3 text-right"><?= htmlspecialchars($d['pristatymas']) ?></td>
-                            <td class="whitespace-nowrap px-4 py-3 text-right <?= (float)$d['kaina'] == (float)$pigiausia && count($visos) > 1 ? 'font-semibold text-green-700' : '' ?>">
-                                <?= eur($d['kaina']) ?>
-                            </td>
-                            <td class="whitespace-nowrap px-4 py-3 text-right"><?= likutis($d) ?></td>
-                            <td class="px-4 py-3 text-right"><?= krepselioMygtukas($d, $d['tiekejas']) ?></td>
-                        </tr>
-                    <?php endforeach; ?>
-                </tbody>
+                <?= $galva ?>
+                <tbody><?= $eilute($pasirinkta, 'bg-primary-50') ?></tbody>
             </table>
         </div>
-        <?php if (!$panasios): ?>
-            <p class="border-t border-slate-100 px-4 py-3 text-sm text-slate-500">Kiti tiekėjai panašių dalių nesiūlo.</p>
+    </section>
+
+    <section class="mb-10 border border-slate-200 bg-white">
+        <h2 class="border-b border-slate-200 px-4 py-3 text-lg font-semibold">Panašios prekės</h2>
+        <?php if ($panasios): ?>
+            <div class="overflow-x-auto">
+                <table class="<?= LENTELE ?>">
+                    <?= $galva ?>
+                    <tbody class="divide-y divide-slate-100">
+                        <?php foreach ($panasios as $d): ?><?= $eilute($d) ?><?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php else: ?>
+            <p class="px-4 py-6 text-center text-sm text-slate-500">Kiti tiekėjai panašių dalių nesiūlo.</p>
         <?php endif; ?>
     </section>
 <?php endif; ?>
@@ -192,12 +198,13 @@ require __DIR__ . '/../includes/header.php';
 <?php else: ?>
     <div class="<?= LENTELES_REMAS ?>">
         <table class="<?= LENTELE ?>">
-            <?= lentelesGalva(['Pavadinimas', 'Tiekėjas', 'Gamintojas', 'Modelis', 'Pristatymas' => 'right', 'Kaina' => 'right', 'Sandėlyje' => 'right', 'Veiksmai' => 'paslepta']) ?>
+            <?= lentelesGalva(['Pavadinimas', 'Kategorija', 'Tiekėjas', 'Gamintojas', 'Modelis', 'Pristatymas' => 'right', 'Kaina' => 'right', 'Sandėlyje' => 'right', 'Veiksmai' => 'paslepta']) ?>
             <tbody class="divide-y divide-slate-100">
                 <?php foreach ($dalys as $d): ?>
                     <?php $aktyvi = $pasirinkta && (int)$d['prekes_id'] === (int)$pasirinkta['prekes_id']; ?>
                     <tr class="<?= $aktyvi ? 'bg-primary-50' : LENTELES_EILUTE ?>">
                         <td class="px-4 py-3 font-medium text-slate-800"><?= htmlspecialchars($d['pavadinimas']) ?></td>
+                        <td class="px-4 py-3 text-slate-600"><?= htmlspecialchars($d['kategorija'] !== '' ? $d['kategorija'] : '—') ?></td>
                         <td class="px-4 py-3"><?= nuorodaTekstu($d['tiekejas'], 'tiekejai.php?id=' . (int)$d['tiekejo_id']) ?></td>
                         <td class="px-4 py-3 text-slate-600"><?= htmlspecialchars($d['gamintojas'] ?? '—') ?></td>
                         <td class="px-4 py-3 text-slate-600"><?= htmlspecialchars($d['modelis'] ?? '—') ?></td>

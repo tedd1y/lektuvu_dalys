@@ -23,7 +23,7 @@ function krepselioMygtukas(array $preke, string $tiekejas): string
 }
 
 // Dalies formos laukai (pagal `preke` lentelę)
-const DALIES_LAUKAI = ['pavadinimas' => '', 'gamintojas' => '', 'modelis' => '', 'kaina' => '', 'kiekis' => '', 'pristatymas' => ''];
+const DALIES_LAUKAI = ['pavadinimas' => '', 'kategorija' => '', 'gamintojas' => '', 'modelis' => '', 'kaina' => '', 'kiekis' => '', 'pristatymas' => ''];
 
 // Patikrina dalies formą. Naudojama pridedant ir redaguojant.
 // Grąžina [$laukai, $klaidos, $kaina]; $isskyrusId – redaguojamos dalies ID (kad nelaikytų jos dublikatu).
@@ -40,6 +40,13 @@ function tikrintiDali(PDO $pdo, array $post, int $tiekejoId, int $isskyrusId = 0
         $klaidos['pavadinimas'] = 'Įveskite dalies pavadinimą.';
     } elseif (mb_strlen($laukai['pavadinimas']) > 100) {
         $klaidos['pavadinimas'] = 'Pavadinimas negali būti ilgesnis nei 100 simbolių.';
+    }
+
+    // kategorija VARCHAR(100) NOT NULL
+    if ($laukai['kategorija'] === '') {
+        $klaidos['kategorija'] = 'Įveskite dalies kategoriją.';
+    } elseif (mb_strlen($laukai['kategorija']) > 100) {
+        $klaidos['kategorija'] = 'Kategorija negali būti ilgesnė nei 100 simbolių.';
     }
 
     // gamintojas, modelis VARCHAR(100) NULL
@@ -103,6 +110,12 @@ function grazintiLikuti(PDO $pdo, int $uzsakymoId): void
          SET p.kiekis = p.kiekis + up.kiekis
          WHERE up.uzsakymo_id = ?'
     )->execute([$uzsakymoId]);
+}
+
+// Visos jau naudojamos dalių kategorijos (pasiūlymams formoje)
+function kategorijos(PDO $pdo): array
+{
+    return $pdo->query("SELECT DISTINCT kategorija FROM preke WHERE kategorija <> '' ORDER BY kategorija")->fetchAll(PDO::FETCH_COLUMN);
 }
 
 // ENUM stulpelio galimos reikšmės iš DB (pvz. preke.pristatymas → ['1 - 3 d.', '4 - 5 d.', …]).

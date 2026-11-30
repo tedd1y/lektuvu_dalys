@@ -13,12 +13,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!$klaidos) {
         $stmt = $pdo->prepare(
-            'INSERT INTO preke (tiekejo_id, pavadinimas, gamintojas, modelis, kaina, kiekis, pristatymas)
-             VALUES (?, ?, ?, ?, ?, ?, ?)'
+            'INSERT INTO preke (tiekejo_id, pavadinimas, kategorija, gamintojas, modelis, kaina, kiekis, pristatymas)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
         );
         $stmt->execute([
             $_SESSION['naudotojo_id'],
             $laukai['pavadinimas'],
+            $laukai['kategorija'],
             arbaNull($laukai['gamintojas']),
             arbaNull($laukai['modelis']),
             $kaina,
@@ -57,8 +58,10 @@ require __DIR__ . '/../includes/header.php';
             </div>
 
             <div class="grid gap-5 sm:grid-cols-2">
+                <?= $l('kategorija', 'Kategorija', ['required' => true, 'maxlength' => 100, 'placeholder' => 'pvz. Hidraulika', 'list' => 'kategorijos']) ?>
                 <?= pasirinkimas('pristatymas', 'Pristatymo laikas', ['' => 'Pasirinkite…'] + pristatymoParinktys($pdo), $laukai['pristatymas'],
                     ['required' => true, 'klaida' => $klaidos['pristatymas'] ?? null]) ?>
+                <?= pasiulymai('kategorijos', kategorijos($pdo)) ?>
             </div>
         </div>
 
