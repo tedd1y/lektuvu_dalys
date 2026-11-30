@@ -62,7 +62,6 @@ $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $naudotojai = $stmt->fetchAll();
 
-$kiekPagalRole = $pdo->query('SELECT tipas, COUNT(*) FROM naudotojas GROUP BY tipas')->fetchAll(PDO::FETCH_KEY_PAIR);
 
 function nuoroda(array $keisti): string {
     $p = array_merge(['q' => $_GET['q'] ?? null, 'role' => $_GET['role'] ?? null], $keisti);
@@ -75,14 +74,10 @@ require __DIR__ . '/../includes/header.php';
 
 <h1 class="mb-6 text-2xl font-semibold">Naudotojai</h1>
 
-<?= paieska($q, 'Ieškoti pagal vardą, įmonę ar el. paštą…', ['role' => $filtras]) ?>
-
-<nav class="mb-6 flex flex-wrap gap-2">
-    <?= filtras('Visi', array_sum($kiekPagalRole), nuoroda(['role' => null]), $filtras === '') ?>
-    <?php foreach ($roles as $r): ?>
-        <?= filtras($rolesPav($r), (int)($kiekPagalRole[$r] ?? 0), nuoroda(['role' => $r]), $filtras === $r) ?>
-    <?php endforeach; ?>
-</nav>
+<?= paieska($q, 'Ieškoti pagal vardą, įmonę ar el. paštą…', [],
+    pasirinkimas('role', 'Prieiga', ['' => 'Visos prieigos'] + array_combine($roles, array_map($rolesPav, $roles)), $filtras,
+        ['be_etiketes' => true, 'onchange' => 'this.form.submit()', 'class' => 'sm:w-56']),
+    $q !== '' || $filtras !== '' ? mygtukas('Rodyti visus', 'tekstinis', ['href' => 'naudotojai.php']) : '') ?>
 
 <?php if (!$naudotojai): ?>
     <?= tusciaBusena('Naudotojų nerasta.') ?>
