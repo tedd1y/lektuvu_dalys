@@ -23,7 +23,7 @@ function krepselioMygtukas(array $preke, string $tiekejas): string
 }
 
 // Dalies formos laukai (pagal `preke` lentelę)
-const DALIES_LAUKAI = ['pavadinimas' => '', 'gamintojas' => '', 'modelis' => '', 'kaina' => '', 'kiekis' => '', 'pristatymo_laikas' => ''];
+const DALIES_LAUKAI = ['pavadinimas' => '', 'gamintojas' => '', 'modelis' => '', 'kaina' => '', 'kiekis' => '', 'pristatymas' => ''];
 
 // Patikrina dalies formą. Naudojama pridedant ir redaguojant.
 // Grąžina [$laukai, $klaidos, $kaina]; $isskyrusId – redaguojamos dalies ID (kad nelaikytų jos dublikatu).
@@ -60,9 +60,9 @@ function tikrintiDali(PDO $pdo, array $post, int $tiekejoId, int $isskyrusId = 0
         $klaidos['kiekis'] = 'Kiekis turi būti sveikas skaičius, 0 arba daugiau.';
     }
 
-    // pristatymo_laikas INT UNSIGNED – darbo dienomis
-    if (!preg_match('/^\d{1,3}$/', $laukai['pristatymo_laikas']) || (int)$laukai['pristatymo_laikas'] < 1) {
-        $klaidos['pristatymo_laikas'] = 'Įveskite pristatymo laiką darbo dienomis (1–999).';
+    // pristatymas ENUM – leidžiamos tik DB nurodytos reikšmės
+    if (!in_array($laukai['pristatymas'], enumReiksmes($pdo, 'preke', 'pristatymas'), true)) {
+        $klaidos['pristatymas'] = 'Pasirinkite pristatymo laiką.';
     }
 
     // Tas pats tiekėjas neturėtų turėti dviejų vienodų dalių
@@ -105,10 +105,34 @@ function grazintiLikuti(PDO $pdo, int $uzsakymoId): void
     )->execute([$uzsakymoId]);
 }
 
-// Pristatymo laikas sąraše, pvz. „5 d. d.“ (darbo dienos)
-function pristatymoLaikas($dienos): string
+// ENUM stulpelio galimos reikšmės iš DB (pvz. preke.pristatymas → ['1 - 3 d.', '4 - 5 d.', …]).
+// Pakeitus ENUM DB, formos ir filtrai atsinaujina patys.
+function enumReiksmes(PDO $pdo, string $lentele, string $stulpelis): array
 {
-    return $dienos !== null ? (int)$dienos . ' d. d.' : '—';
+    static $kesas = [];
+    $raktas = "$lentele.$stulpelis";
+    if (!isset($kesas[$raktas])) {
+        $stmt = $pdo->prepare('SELECT COLUMN_TYPE FROM information_schema.COLUMNS
+                               WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?');
+        $stmt->execute([$lentele, $stulpelis]);
+        preg_match_all("/'((?:[^']|'')*)'/", (string)$stmt->fetchColumn(), $m);
+        $kesas[$raktas] = array_map(fn($r) => str_replace("''", "'", $r), $m[1]);
+    }
+    return $kesas[$raktas];
+}
+
+// ENUM reikšmės kaip pasirinkimo parinktys: ['1 - 3 d.' => '1 - 3 d.', …]
+function pristatymoParinktys(PDO $pdo): array
+{
+    $r = enumReiksmes($pdo, 'preke', 'pristatymas');
+    return array_combine($r, $r);
+}
+
+// Didžiausias dienų skaičius iš pristatymo intervalo: „4 - 5 d.“ → 5, „8+ d.“ → 8
+function pristatymoDienos(?string $pristatymas): ?int
+{
+    if (!$pristatymas || !preg_match_all('/\d+/', $pristatymas, $m)) return null;
+    return max(array_map('intval', $m[0]));
 }
 
 // Data po N darbo dienų (savaitgaliai praleidžiami)

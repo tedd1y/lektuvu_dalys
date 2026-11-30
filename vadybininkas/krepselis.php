@@ -27,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo->beginTransaction();
 
         $vietos = implode(',', array_fill(0, count($kiekiai), '?'));
-        $stmt = $pdo->prepare("SELECT prekes_id, tiekejo_id, pavadinimas, kaina, kiekis, pristatymo_laikas FROM preke WHERE prekes_id IN ($vietos) FOR UPDATE");
+        $stmt = $pdo->prepare("SELECT prekes_id, tiekejo_id, pavadinimas, kaina, kiekis, pristatymas FROM preke WHERE prekes_id IN ($vietos) FOR UPDATE");
         $stmt->execute(array_keys($kiekiai));
         $prekes = array_column($stmt->fetchAll(), null, 'prekes_id');
 
@@ -55,7 +55,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             // Užsakymas pristatomas, kai atkeliauja ilgiausiai keliaujanti dalis:
             // max(pristatymo laikų) darbo dienomis nuo šiandien
-            $laikai = array_filter(array_map(fn($id) => $prekes[$id]['pristatymo_laikas'], array_keys($eilutes)), fn($l) => $l !== null);
+            // (iš intervalo imama viršutinė riba: „4 - 5 d.“ → 5, „8+ d.“ → 8)
+            $laikai = array_filter(array_map(fn($id) => pristatymoDienos($prekes[$id]['pristatymas']), array_keys($eilutes)));
             $pristatymoData = $laikai ? poDarboDienu((int)max($laikai))->format('Y-m-d') : null;
 
             $naujasUzsakymas->execute([$_SESSION['naudotojo_id'], $suma, $pristatymoData]);

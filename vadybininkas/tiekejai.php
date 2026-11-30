@@ -29,7 +29,7 @@ $tiekejai = $stmt->fetchAll();
 // kad popup atsidarytų iškart, be puslapio perkrovimo
 $dalysPagalTiekeja = [];
 foreach ($pdo->query(
-    "SELECT p.prekes_id, p.tiekejo_id, p.pavadinimas, p.gamintojas, p.modelis, p.kaina, p.kiekis, p.pristatymo_laikas
+    "SELECT p.prekes_id, p.tiekejo_id, p.pavadinimas, p.gamintojas, p.modelis, p.kaina, p.kiekis, p.pristatymas
      FROM preke p JOIN naudotojas n ON n.naudotojo_id = p.tiekejo_id
      WHERE n.tipas = 'Tiekejas'
      ORDER BY p.pavadinimas"
@@ -103,7 +103,7 @@ require __DIR__ . '/../includes/header.php';
                                     <td class="px-4 py-3 font-medium"><?= htmlspecialchars($p['pavadinimas']) ?></td>
                                     <td class="px-4 py-3 text-slate-600"><?= htmlspecialchars($p['gamintojas'] ?? '—') ?></td>
                                     <td class="px-4 py-3 text-slate-600"><?= htmlspecialchars($p['modelis'] ?? '—') ?></td>
-                                    <td class="whitespace-nowrap px-4 py-3 text-right text-slate-600"><?= pristatymoLaikas($p['pristatymo_laikas']) ?></td>
+                                    <td class="whitespace-nowrap px-4 py-3 text-right text-slate-600"><?= htmlspecialchars($p['pristatymas']) ?></td>
                                     <td class="whitespace-nowrap px-4 py-3 text-right"><?= eur($p['kaina']) ?></td>
                                     <td class="whitespace-nowrap px-4 py-3 text-right"><?= likutis($p) ?></td>
                                     <td class="px-4 py-3 text-right"><?= krepselioMygtukas($p, tiekejoPavadinimas($t)) ?></td>

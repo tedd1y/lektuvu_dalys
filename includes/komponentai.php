@@ -136,21 +136,26 @@ function laukas(string $name, string $etikete, string $reiksme = '', array $p = 
 
 // Išskleidžiamas sąrašas. $parinktys: reikšmė => tekstas
 // $p['be_etiketes'] = true – etiketė nerodoma (lieka aria-label), pvz. rikiavimui šalia paieškos
+// $p['klaida'] – klaidos tekstas po lauku
 function pasirinkimas(string $name, string $etikete, array $parinktys, ?string $pasirinkta = null, array $p = []): string
 {
     $id = $p['id'] ?? $name;
     $beEtiketes = !empty($p['be_etiketes']);
-    unset($p['id'], $p['be_etiketes']);
+    $klaida = $p['klaida'] ?? null;
+    unset($p['id'], $p['be_etiketes'], $p['klaida']);
 
-    $attr = suKlasemis(ivestiesKlases(), ['id' => $id, 'name' => $name, 'aria-label' => $beEtiketes ? $etikete : null] + $p);
+    $attr = suKlasemis(ivestiesKlases((bool)$klaida), ['id' => $id, 'name' => $name, 'aria-label' => $beEtiketes ? $etikete : null] + $p);
     $html = '<select' . attr($attr) . '>';
     foreach ($parinktys as $reiksme => $tekstas) {
         $html .= '<option' . attr(['value' => $reiksme, 'selected' => (string)$reiksme === (string)$pasirinkta]) . '>'
                . htmlspecialchars($tekstas) . '</option>';
     }
     $html .= '</select>';
+    if ($klaida) {
+        $html .= '<p class="mt-1 text-sm text-red-600">' . htmlspecialchars($klaida) . '</p>';
+    }
 
-    return $beEtiketes ? $html : '<div>' . etikete($id, $etikete) . $html . '</div>';
+    return $beEtiketes ? $html : '<div>' . etikete($id, $etikete, !empty($p['required'])) . $html . '</div>';
 }
 
 // Išskleidžiamas sąrašas su paieška (įvedus tekstą parinktys filtruojamos). Elgesį valdo includes/sasaja.js.

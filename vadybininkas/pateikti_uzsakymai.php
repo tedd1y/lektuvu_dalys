@@ -118,7 +118,7 @@ if ($uzsakymai) {
     $vietos = implode(',', array_fill(0, count($ids), '?'));
     $stmt = $pdo->prepare(
         "SELECT up.eilutes_id, up.uzsakymo_id, up.kiekis, up.suma,
-                p.pavadinimas, p.gamintojas, p.modelis, p.kiekis AS sandelyje, p.pristatymo_laikas,
+                p.pavadinimas, p.gamintojas, p.modelis, p.kiekis AS sandelyje, p.pristatymas,
                 COALESCE(n.pavadinimas, CONCAT(n.vardas, ' ', n.pavarde)) AS tiekejas
          FROM uzsakymo_preke up
          JOIN preke p ON p.prekes_id = up.prekes_id
@@ -203,7 +203,7 @@ $busenosFiltras = pasirinkimas('busena', 'Būsena', $busenuParinktys, $filtras,
                                         <div class="text-xs text-slate-500"><?= htmlspecialchars($e['gamintojas'] ?? '—') ?> · <?= htmlspecialchars($e['modelis'] ?? '—') ?></div>
                                     </td>
                                     <td class="px-4 py-3"><?= htmlspecialchars($e['tiekejas']) ?></td>
-                                    <td class="whitespace-nowrap px-4 py-3 text-right text-slate-600"><?= pristatymoLaikas($e['pristatymo_laikas']) ?></td>
+                                    <td class="whitespace-nowrap px-4 py-3 text-right text-slate-600"><?= htmlspecialchars($e['pristatymas']) ?></td>
                                     <td class="whitespace-nowrap px-4 py-3 text-right"><?= eur($vnt) ?></td>
                                     <td class="px-4 py-3">
                                         <?php if ($galimaKeisti): ?>

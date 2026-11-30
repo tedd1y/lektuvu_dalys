@@ -10,7 +10,7 @@ tikrintiRole('Direktorius');
 // Pristatymo data – užsakyme išsaugota data (pateikimas + ilgiausias dalies pristatymo laikas darbo dienomis).
 // Rodoma vėliausia dar nepristatytų (Pateiktas / Priimtas) užsakymų data.
 $dalys = $pdo->query(
-    "SELECT p.prekes_id, p.pavadinimas, p.gamintojas, p.modelis, p.pristatymo_laikas,
+    "SELECT p.prekes_id, p.pavadinimas, p.gamintojas, p.modelis,
             COALESCE(t.pavadinimas, CONCAT(t.vardas, ' ', t.pavarde)) AS tiekejas,
             SUM(up.kiekis) AS kiekis,
             SUM(up.suma)   AS suma,
