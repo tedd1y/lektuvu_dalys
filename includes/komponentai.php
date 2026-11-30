@@ -293,6 +293,14 @@ function nuorodaTekstu(string $tekstas, string $href): string
     return '<a' . attr(['href' => $href, 'class' => 'text-primary-700 hover:underline']) . '>' . htmlspecialchars($tekstas) . '</a>';
 }
 
+// Balta kortelė su antrašte (diagramoms, santraukoms)
+function kortele(string $pavadinimas, string $turinys, string $klase = ''): string
+{
+    return '<section class="border border-slate-200 bg-white ' . $klase . '">'
+         . '<h2 class="border-b border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700">' . htmlspecialchars($pavadinimas) . '</h2>'
+         . '<div class="p-4">' . $turinys . '</div></section>';
+}
+
 // ---------------------------------------------------------------------------
 // Lentelės
 // ---------------------------------------------------------------------------
