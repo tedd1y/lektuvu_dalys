@@ -169,7 +169,7 @@ function paieska(string $reiksme, string $placeholder, array $paslepti = [], str
         if ($v !== null && $v !== '') $html .= '<input' . attr(['type' => 'hidden', 'name' => $k, 'value' => $v]) . '>';
     }
     $html .= '<input' . attr(['type' => 'search', 'name' => 'q', 'value' => $reiksme, 'placeholder' => $placeholder,
-                              'aria-label' => $placeholder, 'class' => ivestiesKlases() . ' sm:max-w-md']) . '>'
+                              'aria-label' => $placeholder, 'class' => ivestiesKlases() . ' sm:flex-1']) . '>'
            . $pries
            . mygtukas('Ieškoti')
            . $po

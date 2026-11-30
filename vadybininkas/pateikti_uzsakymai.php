@@ -93,12 +93,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // --- Sąrašas ---
 $filtras = array_key_exists($_GET['busena'] ?? '', UZSAKYMO_BUSENOS) ? $_GET['busena'] : '';
+$q       = trim($_GET['q'] ?? '');
+$ieskomasNr = (int)preg_replace('/\D/', '', $q);   // „Nr. 12“, „#12“ → 12
 
 $sql = 'SELECT uzsakymo_id, suma, pateikimo_data, pristatymo_data, busena FROM uzsakymas WHERE vadybininko_id = ?';
 $params = [$manoId];
 if ($filtras) {
     $sql .= ' AND busena = ?';
     $params[] = $filtras;
+}
+if ($q !== '') {
+    $sql .= ' AND uzsakymo_id = ?';
+    $params[] = $ieskomasNr;
 }
 $sql .= ' ORDER BY pateikimo_data DESC, uzsakymo_id DESC';
 $stmt = $pdo->prepare($sql);
@@ -126,27 +132,27 @@ if ($uzsakymai) {
     }
 }
 
-// Kiekių skaičiukai filtrų mygtukams
-$stmt = $pdo->prepare('SELECT busena, COUNT(*) FROM uzsakymas WHERE vadybininko_id = ? GROUP BY busena');
-$stmt->execute([$manoId]);
-$kiekPagalBusena = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
-
 $puslapioPavadinimas = 'Mano užsakymai';
 require __DIR__ . '/../includes/header.php';
 ?>
 
 <h1 class="mb-6 text-2xl font-semibold">Mano užsakymai</h1>
 
-<!-- Filtras pagal būseną -->
-<nav class="mb-6 flex flex-wrap gap-2">
-    <?= filtras('Visi', array_sum($kiekPagalBusena), 'pateikti_uzsakymai.php', $filtras === '') ?>
-    <?php foreach (UZSAKYMO_BUSENOS as $raktas => [$tekstas]): ?>
-        <?= filtras($tekstas, (int)($kiekPagalBusena[$raktas] ?? 0), "?busena=$raktas", $filtras === $raktas) ?>
-    <?php endforeach; ?>
-</nav>
+<?php
+// Būsenos filtras – išskleidžiamas sąrašas šalia paieškos, keičiamas iškart
+$busenuParinktys = ['' => 'Visos būsenos'] + array_map(fn($b) => $b[0], UZSAKYMO_BUSENOS);
+$busenosFiltras = pasirinkimas('busena', 'Būsena', $busenuParinktys, $filtras,
+    ['be_etiketes' => true, 'onchange' => 'this.form.submit()', 'class' => 'sm:w-56']);
+?>
+<?= paieska($q, 'Ieškoti pagal užsakymo Nr.', [], $busenosFiltras,
+    $q !== '' || $filtras !== '' ? mygtukas('Rodyti visus', 'tekstinis', ['href' => 'pateikti_uzsakymai.php']) : '') ?>
 
 <?php if (!$uzsakymai): ?>
-    <?= tusciaBusena($filtras ? 'Užsakymų su šia būsena nėra.' : 'Jūs dar nepateikėte nė vieno užsakymo.') ?>
+    <?= tusciaBusena(match (true) {
+        $q !== ''      => 'Užsakymas Nr. „' . htmlspecialchars($q) . '“ nerastas.',
+        $filtras !== '' => 'Užsakymų su šia būsena nėra.',
+        default        => 'Jūs dar nepateikėte nė vieno užsakymo.',
+    }) ?>
 <?php else: ?>
     <div class="<?= LENTELES_REMAS ?>">
         <table class="<?= LENTELE ?>">
