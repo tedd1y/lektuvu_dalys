@@ -72,30 +72,31 @@ if ($dalisId) {
 }
 
 if ($pasirinkta) {
-    // Kitų tiekėjų dalys: pirma – to paties modelio, po jų – tos pačios kategorijos,
-    // paskutinės – dalys be kategorijos (jos rodomos visada, nes jų kategorija nežinoma).
-    // Tuščias pasirinktos dalies modelis / kategorija su niekuo nesutampa.
+    // Panašios = kitos dalys (bet kurio tiekėjo, ir to paties) su TUO PAČIU modeliu. Kategorija tik atmeta:
+    //   abi kategorijos užpildytos ir skiriasi → nerodom;
+    //   sutampa arba bent viena tuščia        → rodom (pirma – tos pačios kategorijos).
+    // Pasirinkta dalis be modelio panašių neturi.
     $lygModelis    = trim((string)$pasirinkta['modelis']);
     $lygKategorija = trim((string)$pasirinkta['kategorija']);
 
-    $stmt = $pdo->prepare(
-        "SELECT * FROM (
-             SELECT $laukai,
-                    COALESCE(:modelis1 <> '' AND p.modelis = :modelis2, 0)          AS tas_pats_modelis,   -- NULL modelis → 0
-                    COALESCE(:kategorija1 <> '' AND p.kategorija = :kategorija2, 0) AS ta_pati_kategorija
+    if ($lygModelis !== '') {
+        $stmt = $pdo->prepare(
+            "SELECT $laukai
              FROM preke p JOIN naudotojas n ON n.naudotojo_id = p.tiekejo_id
-             WHERE p.tiekejo_id <> :tiekejas
-         ) x
-         WHERE tas_pats_modelis OR ta_pati_kategorija OR TRIM(kategorija) = ''
-         ORDER BY tas_pats_modelis DESC, ta_pati_kategorija DESC, " . str_replace('p.', 'x.', $orderBy) . "
-         LIMIT 20"
-    );
-    $stmt->execute([
-        'modelis1' => $lygModelis, 'modelis2' => $lygModelis,
-        'kategorija1' => $lygKategorija, 'kategorija2' => $lygKategorija,
-        'tiekejas' => $pasirinkta['tiekejo_id'],
-    ]);
-    $panasios = $stmt->fetchAll();
+             WHERE p.prekes_id <> :dalis
+               AND p.modelis = :modelis
+               AND (:kategorija1 = '' OR TRIM(p.kategorija) = '' OR p.kategorija = :kategorija2)
+             ORDER BY (:kategorija3 <> '' AND p.kategorija = :kategorija4) DESC, $orderBy
+             LIMIT 20"
+        );
+        $stmt->execute([
+            'dalis'       => $pasirinkta['prekes_id'],
+            'modelis'     => $lygModelis,
+            'kategorija1' => $lygKategorija, 'kategorija2' => $lygKategorija,
+            'kategorija3' => $lygKategorija, 'kategorija4' => $lygKategorija,
+        ]);
+        $panasios = $stmt->fetchAll();
+    }
 }
 
 // Pagalbinės funkcijos
@@ -104,6 +105,17 @@ function nuoroda(array $keisti): string {
     $p = array_merge($esami, $keisti);
     return '?' . http_build_query(array_filter($p, fn($v) => $v !== null && $v !== ''));
 }
+
+// Visos trys lentelės (lyginama, panašios, rezultatai) – vienodi stulpelių pločiai,
+// kad stulpeliai būtų vienas po kitu. table-fixed + <colgroup>.
+const DALIU_LENTELE = LENTELE . ' table-fixed min-w-[960px] break-words';
+$stulpeliai = '<colgroup>'
+    //        Pavadinimas          Kategorija           Tiekėjas             Gamintojas           Modelis
+    . '<col style="width:17%"><col style="width:10%"><col style="width:15%"><col style="width:12%"><col style="width:11%">'
+    //        Pristatymas          Kaina                Sandėlyje            Veiksmai (2 mygtukai)
+    . '<col style="width:11%"><col style="width:11%"><col style="width:10%"><col style="width:7rem">'
+    . '</colgroup>';
+$galva = $stulpeliai . lentelesGalva(['Pavadinimas', 'Kategorija', 'Tiekėjas', 'Gamintojas', 'Modelis', 'Pristatymas' => 'right', 'Kaina' => 'right', 'Sandėlyje' => 'right', 'Veiksmai' => 'paslepta']);
 
 $puslapioPavadinimas = 'Dalių paieška';
 require __DIR__ . '/../includes/header.php';
@@ -145,7 +157,6 @@ require __DIR__ . '/../includes/header.php';
 <?php if ($pasirinkta): ?>
     <?php
     $pigiausia = min(array_column(array_merge([$pasirinkta], $panasios), 'kaina'));
-    $galva = lentelesGalva(['Pavadinimas', 'Kategorija', 'Tiekėjas', 'Gamintojas', 'Modelis', 'Pristatymas' => 'right', 'Kaina' => 'right', 'Sandėlyje' => 'right', 'Veiksmai' => 'paslepta']);
 
     // Viena prekės eilutė (naudojama abiejose lentelėse)
     $eilute = function (array $d, string $klase = '') use ($pigiausia, $panasios): string {
@@ -169,7 +180,7 @@ require __DIR__ . '/../includes/header.php';
             <?= ikonosMygtukas('uzdaryti', 'Uždaryti palyginimą', ['href' => nuoroda(['dalis' => null])], 'begarsis') ?>
         </div>
         <div class="overflow-x-auto">
-            <table class="<?= LENTELE ?>">
+            <table class="<?= DALIU_LENTELE ?>">
                 <?= $galva ?>
                 <tbody><?= $eilute($pasirinkta, 'bg-primary-50') ?></tbody>
             </table>
@@ -180,7 +191,7 @@ require __DIR__ . '/../includes/header.php';
         <h2 class="border-b border-slate-200 px-4 py-3 text-lg font-semibold">Panašios prekės</h2>
         <?php if ($panasios): ?>
             <div class="overflow-x-auto">
-                <table class="<?= LENTELE ?>">
+                <table class="<?= DALIU_LENTELE ?>">
                     <?= $galva ?>
                     <tbody class="divide-y divide-slate-100">
                         <?php foreach ($panasios as $d): ?><?= $eilute($d) ?><?php endforeach; ?>
@@ -188,17 +199,19 @@ require __DIR__ . '/../includes/header.php';
                 </table>
             </div>
         <?php else: ?>
-            <p class="px-4 py-6 text-center text-sm text-slate-500">Kiti tiekėjai panašių dalių nesiūlo.</p>
+            <p class="px-4 py-6 text-center text-sm text-slate-500">Panašių dalių nėra.</p>
         <?php endif; ?>
     </section>
 <?php endif; ?>
 
-<?php if (!$dalys): ?>
+<!-- Visų dalių sąrašas – tik kai neatidarytas palyginimas -->
+<?php if ($pasirinkta): ?>
+<?php elseif (!$dalys): ?>
     <?= tusciaBusena($filtruota ? 'Pagal pasirinktus filtrus dalių nerasta.' : 'Dalių sistemoje kol kas nėra.') ?>
 <?php else: ?>
     <div class="<?= LENTELES_REMAS ?>">
-        <table class="<?= LENTELE ?>">
-            <?= lentelesGalva(['Pavadinimas', 'Kategorija', 'Tiekėjas', 'Gamintojas', 'Modelis', 'Pristatymas' => 'right', 'Kaina' => 'right', 'Sandėlyje' => 'right', 'Veiksmai' => 'paslepta']) ?>
+        <table class="<?= DALIU_LENTELE ?>">
+            <?= $galva ?>
             <tbody class="divide-y divide-slate-100">
                 <?php foreach ($dalys as $d): ?>
                     <?php $aktyvi = $pasirinkta && (int)$d['prekes_id'] === (int)$pasirinkta['prekes_id']; ?>
