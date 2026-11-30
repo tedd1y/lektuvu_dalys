@@ -43,23 +43,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pagalTiekeja[$prekes[$id]['tiekejo_id']][$id] = $k;
         }
 
-        $naujasUzsakymas = $pdo->prepare("INSERT INTO uzsakymas (vadybininko_id, suma, pristatymo_data, busena) VALUES (?, ?, ?, 'Pateiktas')");
+        // Užsakymo suma nesaugoma – ji visada skaičiuojama iš eilučių (uzsakymo_preke.suma)
+        $naujasUzsakymas = $pdo->prepare("INSERT INTO uzsakymas (vadybininko_id, pristatymo_data, busena) VALUES (?, ?, 'Pateiktas')");
         $naujaEilute     = $pdo->prepare('INSERT INTO uzsakymo_preke (uzsakymo_id, prekes_id, kiekis, suma) VALUES (?, ?, ?, ?)');
         $mazintiLikuti   = $pdo->prepare('UPDATE preke SET kiekis = kiekis - ? WHERE prekes_id = ?');
         $sukurti = [];
 
         foreach ($pagalTiekeja as $eilutes) {
-            $suma = 0;
-            foreach ($eilutes as $id => $k) {
-                $suma += round($k * (float)$prekes[$id]['kaina'], 2);
-            }
             // Užsakymas pristatomas, kai atkeliauja ilgiausiai keliaujanti dalis:
             // max(pristatymo laikų) darbo dienomis nuo šiandien
             // (iš intervalo imama viršutinė riba: „4 - 5 d.“ → 5, „8+ d.“ → 8)
             $laikai = array_filter(array_map(fn($id) => pristatymoDienos($prekes[$id]['pristatymas']), array_keys($eilutes)));
             $pristatymoData = $laikai ? poDarboDienu((int)max($laikai))->format('Y-m-d') : null;
 
-            $naujasUzsakymas->execute([$_SESSION['naudotojo_id'], $suma, $pristatymoData]);
+            $naujasUzsakymas->execute([$_SESSION['naudotojo_id'], $pristatymoData]);
             $uzsakymoId = (int)$pdo->lastInsertId();
             $sukurti[] = $uzsakymoId;
 

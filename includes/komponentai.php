@@ -270,6 +270,24 @@ function busenosZenkliukas(string $busena, ?string $tekstas = null): string
     return zenkliukas($tekstas ?? $numatytas, $spalva);
 }
 
+// Naudotojų rolės: raktas DB (naudotojas.tipas) => [tekstas, spalva]
+const ROLES = [
+    'Naudotojas'   => ['Naudotojas',   'pilka'],
+    'Vadybininkas' => ['Vadybininkas', 'primary'],
+    'Tiekejas'     => ['Tiekėjas',     'geltona'],
+    'Direktorius'  => ['Direktorius',  'violetine'],
+];
+
+function rolesPavadinimas(?string $role): string
+{
+    return ROLES[$role][0] ?? ($role ?? '—');
+}
+
+function roleZenkliukas(?string $role): string
+{
+    return zenkliukas(rolesPavadinimas($role), ROLES[$role][1] ?? 'pilka');
+}
+
 // Pranešimo juosta. $tipas: sekme | klaida | ispejimas
 function pranesimas(string $tekstas, string $tipas = 'sekme', string $klase = 'mb-6'): string
 {

@@ -101,7 +101,6 @@ INSERT INTO `preke` (`prekes_id`, `tiekejo_id`, `pavadinimas`, `kiekis`, `kaina`
 CREATE TABLE `uzsakymas` (
   `uzsakymo_id` int(11) NOT NULL,
   `vadybininko_id` int(11) NOT NULL,
-  `suma` decimal(10,2) DEFAULT NULL,
   `pateikimo_data` datetime DEFAULT current_timestamp(),
   `pristatymo_data` date DEFAULT NULL,
   `busena` enum('Pateiktas','Priimtas','Ivykdytas','Atsauktas') DEFAULT 'Pateiktas'
@@ -111,14 +110,14 @@ CREATE TABLE `uzsakymas` (
 -- Dumping data for table `uzsakymas`
 --
 
-INSERT INTO `uzsakymas` (`uzsakymo_id`, `vadybininko_id`, `suma`, `pateikimo_data`, `pristatymo_data`, `busena`) VALUES
-(1, 3, 1200000.00, '2026-11-25 10:50:18', '2026-12-02', 'Pateiktas'),
-(2, 3, 230000.23, '2026-11-25 14:01:34', '2026-12-02', 'Priimtas'),
-(3, 3, 230000.23, '2026-11-25 14:07:15', '2026-12-02', 'Ivykdytas'),
-(4, 3, 180000.00, '2026-11-25 15:55:52', '2026-12-02', 'Ivykdytas'),
-(5, 3, 3000.00, '2026-11-25 15:55:52', '2026-12-02', 'Pateiktas'),
-(6, 3, 410000.23, '2026-11-25 15:58:00', '2026-12-02', 'Priimtas'),
-(7, 3, 2000000.00, '2026-11-25 18:52:50', '2026-12-04', 'Atsauktas');
+INSERT INTO `uzsakymas` (`uzsakymo_id`, `vadybininko_id`, `pateikimo_data`, `pristatymo_data`, `busena`) VALUES
+(1, 3, '2026-11-25 10:50:18', '2026-12-02', 'Pateiktas'),
+(2, 3, '2026-11-25 14:01:34', '2026-12-02', 'Priimtas'),
+(3, 3, '2026-11-25 14:07:15', '2026-12-02', 'Ivykdytas'),
+(4, 3, '2026-11-25 15:55:52', '2026-12-02', 'Ivykdytas'),
+(5, 3, '2026-11-25 15:55:52', '2026-12-02', 'Pateiktas'),
+(6, 3, '2026-11-25 15:58:00', '2026-12-02', 'Priimtas'),
+(7, 3, '2026-11-25 18:52:50', '2026-12-04', 'Atsauktas');
 
 -- --------------------------------------------------------
 

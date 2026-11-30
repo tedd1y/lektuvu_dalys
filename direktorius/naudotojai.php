@@ -8,13 +8,8 @@ tikrintiRole('Direktorius');
 $manoId = (int)$_SESSION['naudotojo_id'];
 
 // Galimos rolės imamos iš DB ENUM, tad pridėjus naują (pvz. 'Naudotojas') kodo keisti nereikės
-$enum  = $pdo->query("SHOW COLUMNS FROM naudotojas LIKE 'tipas'")->fetch()['Type'];
-preg_match_all("/'([^']+)'/", $enum, $m);
-$roles = $m[1];
-
-$roliuPav = ['Naudotojas' => 'Naudotojas', 'Vadybininkas' => 'Vadybininkas', 'Tiekejas' => 'Tiekėjas', 'Direktorius' => 'Direktorius'];
-$roliuSpalva = ['Naudotojas' => 'pilka', 'Vadybininkas' => 'primary', 'Tiekejas' => 'geltona', 'Direktorius' => 'violetine'];
-$rolesPav = fn(?string $r) => $roliuPav[$r] ?? ($r ?? '—');
+$roles = enumReiksmes($pdo, 'naudotojas', 'tipas');
+$rolesPav = fn(?string $r) => rolesPavadinimas($r);
 
 $q       = trim($_GET['q'] ?? '');
 $filtras = in_array($_GET['role'] ?? '', $roles, true) ? $_GET['role'] : '';
@@ -96,7 +91,7 @@ require __DIR__ . '/../includes/header.php';
                         <td class="px-4 py-3 text-slate-600"><?= htmlspecialchars($n['pavadinimas'] ?? '—') ?></td>
                         <td class="px-4 py-3"><?= nuorodaTekstu($n['pastas'], 'mailto:' . $n['pastas']) ?></td>
                         <td class="whitespace-nowrap px-4 py-3 text-slate-600"><?= htmlspecialchars($n['telefonas'] ?? '—') ?></td>
-                        <td class="px-4 py-3"><?= zenkliukas($rolesPav($n['tipas']), $roliuSpalva[$n['tipas']] ?? 'pilka') ?></td>
+                        <td class="px-4 py-3"><?= roleZenkliukas($n['tipas']) ?></td>
                         <td class="px-4 py-3 text-right">
                             <?= ikonosMygtukas('redaguoti', "Keisti $vardas prieigą",
                                 $asPats ? ['disabled' => true] : ['data-atidaryti' => "role-$nid"]) ?>

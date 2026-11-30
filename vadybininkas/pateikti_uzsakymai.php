@@ -77,9 +77,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
-            $pdo->prepare('UPDATE uzsakymas SET suma = (SELECT SUM(suma) FROM uzsakymo_preke WHERE uzsakymo_id = ?) WHERE uzsakymo_id = ?')
-                ->execute([$uzsakymoId, $uzsakymoId]);
-
             $pdo->commit();
             grizti('sekme', "Užsakymas Nr. $uzsakymoId atnaujintas.", "u$uzsakymoId");
         }
@@ -96,17 +93,20 @@ $filtras = array_key_exists($_GET['busena'] ?? '', UZSAKYMO_BUSENOS) ? $_GET['bu
 $q       = trim($_GET['q'] ?? '');
 $ieskomasNr = (int)preg_replace('/\D/', '', $q);   // „Nr. 12“, „#12“ → 12
 
-$sql = 'SELECT uzsakymo_id, suma, pateikimo_data, pristatymo_data, busena FROM uzsakymas WHERE vadybininko_id = ?';
+// Suma – visada iš eilučių (vienas tiesos šaltinis)
+$sql = 'SELECT u.uzsakymo_id, u.pateikimo_data, u.pristatymo_data, u.busena,
+               (SELECT COALESCE(SUM(up.suma), 0) FROM uzsakymo_preke up WHERE up.uzsakymo_id = u.uzsakymo_id) AS suma
+        FROM uzsakymas u WHERE u.vadybininko_id = ?';
 $params = [$manoId];
 if ($filtras) {
-    $sql .= ' AND busena = ?';
+    $sql .= ' AND u.busena = ?';
     $params[] = $filtras;
 }
 if ($q !== '') {
-    $sql .= ' AND uzsakymo_id = ?';
+    $sql .= ' AND u.uzsakymo_id = ?';
     $params[] = $ieskomasNr;
 }
-$sql .= ' ORDER BY pateikimo_data DESC, uzsakymo_id DESC';
+$sql .= ' ORDER BY u.pateikimo_data DESC, u.uzsakymo_id DESC';
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $uzsakymai = $stmt->fetchAll();

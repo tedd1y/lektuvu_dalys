@@ -4,36 +4,13 @@
 //   require __DIR__ . '/../includes/header.php';
 
 require_once __DIR__ . '/komponentai.php';
+require_once __DIR__ . '/meniu.php';
 
 $base = '/lektuvu_dalys';
 
-$meniu = [
-    'Vadybininkas' => [
-        'Tiekėjai'        => '/vadybininkas/tiekejai.php',
-        'Dalių paieška'   => '/vadybininkas/daliu_paieska.php',
-        'Mano užsakymai'  => '/vadybininkas/pateikti_uzsakymai.php',
-    ],
-    'Tiekejas' => [
-        'Mano dalys'      => '/tiekejas/dalys.php',
-        'Pridėti dalį'    => '/tiekejas/prideti_dalis.php',
-        'Gauti užsakymai' => '/tiekejas/gauti_uzsakymai.php',
-    ],
-    'Direktorius' => [
-        'Naudotojai'      => '/direktorius/naudotojai.php',
-        'Statistika'      => '/direktorius/statistika.php',
-    ],
-];
-
-$roliuPavadinimai = [
-    'Naudotojas'   => 'Naudotojas',
-    'Vadybininkas' => 'Vadybininkas',
-    'Tiekejas'     => 'Tiekėjas',
-    'Direktorius'  => 'Direktorius',
-];
-
 $tipas       = $_SESSION['tipas'] ?? null;
 $dabartinis  = $_SERVER['SCRIPT_NAME'];
-$nuorodos    = $meniu[$tipas] ?? [];
+$nuorodos    = MENIU[$tipas] ?? [];
 $suKrepseliu = $tipas === 'Vadybininkas';
 
 // Vienkartinė žinutė po redirect (pvz. „Užsakymas pateiktas“)
@@ -51,7 +28,7 @@ require __DIR__ . '/head.php';
             <a href="<?= $base ?>/index.php" class="font-semibold text-primary-700">✈ Lėktuvų dalys</a>
 
             <nav class="flex flex-wrap gap-1">
-                <?php foreach ($nuorodos as $tekstas => $kelias): ?>
+                <?php foreach ($nuorodos as $kelias => [$tekstas]): ?>
                     <?php $aktyvi = $dabartinis === $base . $kelias; ?>
                     <a href="<?= $base . $kelias ?>"
                        class="border-b-2 px-3 py-1.5 text-sm <?= $aktyvi ? 'border-primary font-medium text-primary-800' : 'border-transparent text-slate-600 hover:text-primary-700' ?>">
@@ -77,7 +54,7 @@ require __DIR__ . '/head.php';
                         <?= htmlspecialchars($_SESSION['vardas'] . ' ' . $_SESSION['pavarde']) ?>
                     </span>
                     <span class="text-xs text-slate-500">
-                        <?= htmlspecialchars($roliuPavadinimai[$tipas] ?? $tipas) ?>
+                        <?= htmlspecialchars(rolesPavadinimas($tipas)) ?>
                     </span>
                 </span>
                 <a href="<?= $base ?>/atsijungti.php" class="text-red-600 hover:underline">Atsijungti</a>
