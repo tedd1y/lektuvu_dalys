@@ -32,33 +32,25 @@ $puslapioPavadinimas = 'Statistika';
 require __DIR__ . '/../includes/header.php';
 ?>
 
-<h1 class="text-2xl font-semibold mb-6">Užsakymų statistika</h1>
+<h1 class="mb-6 text-2xl font-semibold">Užsakymų statistika</h1>
 
 <?php if (!$dalys): ?>
-    <div class="rounded-xl border-2 border-dashed border-slate-300 p-10 text-center text-slate-500">Užsakymų kol kas nėra.</div>
+    <?= tusciaBusena('Užsakymų kol kas nėra.') ?>
 <?php else: ?>
-    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
-        <table class="w-full text-sm">
-            <thead class="bg-slate-50 text-left text-slate-600">
-                <tr>
-                    <th class="px-5 py-3 font-medium">Detalė</th>
-                    <th class="px-5 py-3 font-medium">Tiekėjas</th>
-                    <th class="px-5 py-3 font-medium text-right">Užsakyta</th>
-                    <th class="px-5 py-3 font-medium text-right">Suma</th>
-                    <th class="px-5 py-3 font-medium text-right">Bus pristatyta</th>
-                </tr>
-            </thead>
+    <div class="<?= LENTELES_REMAS ?>">
+        <table class="<?= LENTELE ?>">
+            <?= lentelesGalva(['Detalė', 'Tiekėjas', 'Užsakyta' => 'right', 'Suma' => 'right', 'Bus pristatyta' => 'right']) ?>
             <tbody class="divide-y divide-slate-100">
                 <?php foreach ($dalys as $d): ?>
-                    <tr class="hover:bg-slate-50">
-                        <td class="px-5 py-3">
+                    <tr class="<?= LENTELES_EILUTE ?>">
+                        <td class="px-4 py-3">
                             <div class="font-medium text-slate-800"><?= htmlspecialchars($d['pavadinimas']) ?></div>
                             <div class="text-xs text-slate-500"><?= htmlspecialchars($d['gamintojas'] ?? '—') ?> · <?= htmlspecialchars($d['modelis'] ?? '—') ?></div>
                         </td>
-                        <td class="px-5 py-3 text-slate-600"><?= htmlspecialchars($d['tiekejas']) ?></td>
-                        <td class="px-5 py-3 text-right whitespace-nowrap tabular-nums font-medium"><?= (int)$d['kiekis'] ?> vnt.</td>
-                        <td class="px-5 py-3 text-right whitespace-nowrap tabular-nums"><?= eur($d['suma']) ?></td>
-                        <td class="px-5 py-3 text-right whitespace-nowrap">
+                        <td class="px-4 py-3 text-slate-600"><?= htmlspecialchars($d['tiekejas']) ?></td>
+                        <td class="whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums"><?= (int)$d['kiekis'] ?> vnt.</td>
+                        <td class="whitespace-nowrap px-4 py-3 text-right tabular-nums"><?= eur($d['suma']) ?></td>
+                        <td class="whitespace-nowrap px-4 py-3 text-right">
                             <?php if ((int)$d['laukiama'] === 0): ?>
                                 <span class="text-green-700">Pristatyta</span>
                             <?php elseif ($d['pristatymo_data']): ?>
@@ -72,17 +64,14 @@ require __DIR__ . '/../includes/header.php';
             </tbody>
             <tfoot class="border-t-2 border-slate-200 bg-slate-50">
                 <tr>
-                    <td colspan="2" class="px-5 py-3 font-semibold">Iš viso</td>
-                    <td class="px-5 py-3 text-right whitespace-nowrap tabular-nums font-semibold"><?= (int)$visoKiekis ?> vnt.</td>
-                    <td class="px-5 py-3 text-right whitespace-nowrap tabular-nums font-semibold"><?= eur($visoSuma) ?></td>
+                    <td colspan="2" class="px-4 py-3 font-semibold">Iš viso</td>
+                    <td class="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums"><?= (int)$visoKiekis ?> vnt.</td>
+                    <td class="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums"><?= eur($visoSuma) ?></td>
                     <td></td>
                 </tr>
             </tfoot>
         </table>
     </div>
-    <p class="mt-3 text-xs text-slate-500">
-        Atšaukti užsakymai neįskaičiuojami. Pristatymo data – užsakyme numatyta data (darbo dienomis); jei dalis užsakyta kelis kartus, rodoma vėliausia dar laukiama data.
-    </p>
 <?php endif; ?>
 
 <?php require __DIR__ . '/../includes/footer.php'; ?>

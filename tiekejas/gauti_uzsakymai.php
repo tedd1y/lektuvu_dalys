@@ -62,12 +62,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // --- Peržiūrėti gautus užsakymus ---
-$busenos = [
-    'Pateiktas' => ['Naujas',    'bg-sky-100 text-sky-800'],
-    'Priimtas'  => ['Priimtas',  'bg-amber-100 text-amber-800'],
-    'Ivykdytas' => ['Įvykdytas', 'bg-green-100 text-green-800'],
-    'Atsauktas' => ['Atšauktas', 'bg-slate-200 text-slate-600'],
-];
+// Tiekėjui „Pateiktas“ rodomas kaip „Naujas“
+$busenos = ['Pateiktas' => 'Naujas', 'Priimtas' => 'Priimtas', 'Ivykdytas' => 'Įvykdytas', 'Atsauktas' => 'Atšauktas'];
 $filtras = array_key_exists($_GET['busena'] ?? '', $busenos) ? $_GET['busena'] : '';
 
 // Užsakymai, kuriuose yra mano dalių
@@ -116,63 +112,36 @@ $puslapioPavadinimas = 'Gauti užsakymai';
 require __DIR__ . '/../includes/header.php';
 ?>
 
-<h1 class="text-2xl font-semibold mb-6">Gauti užsakymai</h1>
+<h1 class="mb-6 text-2xl font-semibold">Gauti užsakymai</h1>
 
-<nav class="mb-6 flex flex-wrap gap-2 text-sm">
-    <a href="gauti_uzsakymai.php"
-       class="rounded-full px-4 py-1.5 border <?= $filtras === '' ? 'bg-slate-800 border-slate-800 text-white' : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50' ?>">
-        Visi <span class="opacity-60"><?= array_sum($kiekPagalBusena) ?></span>
-    </a>
-    <?php foreach ($busenos as $raktas => [$tekstas]): ?>
-        <a href="?busena=<?= $raktas ?>"
-           class="rounded-full px-4 py-1.5 border <?= $filtras === $raktas ? 'bg-slate-800 border-slate-800 text-white' : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50' ?>">
-            <?= $tekstas ?> <span class="opacity-60"><?= (int)($kiekPagalBusena[$raktas] ?? 0) ?></span>
-        </a>
+<nav class="mb-6 flex flex-wrap gap-2">
+    <?= filtras('Visi', array_sum($kiekPagalBusena), 'gauti_uzsakymai.php', $filtras === '') ?>
+    <?php foreach ($busenos as $raktas => $tekstas): ?>
+        <?= filtras($tekstas, (int)($kiekPagalBusena[$raktas] ?? 0), "?busena=$raktas", $filtras === $raktas) ?>
     <?php endforeach; ?>
 </nav>
 
 <?php if (!$uzsakymai): ?>
-    <div class="rounded-xl border-2 border-dashed border-slate-300 p-10 text-center text-slate-500">
-        <?= $filtras ? 'Užsakymų su šia būsena nėra.' : 'Kol kas negavote nė vieno užsakymo.' ?>
-    </div>
+    <?= tusciaBusena($filtras ? 'Užsakymų su šia būsena nėra.' : 'Kol kas negavote nė vieno užsakymo.') ?>
 <?php else: ?>
-    <!-- Gautų užsakymų lentelė -->
-    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
-        <table class="w-full text-sm">
-            <thead class="bg-slate-50 text-left text-slate-600">
-                <tr>
-                    <th class="px-5 py-3 font-medium">Nr.</th>
-                    <th class="px-5 py-3 font-medium">Pateikta</th>
-                    <th class="px-5 py-3 font-medium">Pristatymas</th>
-                    <th class="px-5 py-3 font-medium">Užsakovas</th>
-                    <th class="px-5 py-3 font-medium">Būsena</th>
-                    <th class="px-5 py-3 font-medium text-right">Suma</th>
-                    <th class="px-5 py-3 w-16"><span class="sr-only">Detalės</span></th>
-                </tr>
-            </thead>
+    <div class="<?= LENTELES_REMAS ?>">
+        <table class="<?= LENTELE ?>">
+            <?= lentelesGalva(['Nr.', 'Pateikta', 'Pristatymas', 'Užsakovas', 'Būsena', 'Suma' => 'right', 'Detalės' => 'paslepta']) ?>
             <tbody class="divide-y divide-slate-100">
                 <?php foreach ($uzsakymai as $u): ?>
                     <?php
                     $id    = (int)$u['uzsakymo_id'];
-                    $manos = array_values(array_filter($eilutes[$id] ?? [], fn($e) => (int)$e['tiekejo_id'] === $manoId));
-                    [$busTekstas, $busKlase] = $busenos[$u['busena']];
+                    $manos = array_filter($eilutes[$id] ?? [], fn($e) => (int)$e['tiekejo_id'] === $manoId);
                     ?>
-                    <tr class="hover:bg-slate-50">
-                        <td class="px-5 py-3 font-semibold"><?= $id ?></td>
-                        <td class="px-5 py-3 whitespace-nowrap text-slate-600"><?= date('Y-m-d H:i', strtotime($u['pateikimo_data'])) ?></td>
-                        <td class="px-5 py-3 whitespace-nowrap text-slate-600"><?= htmlspecialchars($u['pristatymo_data'] ?? '—') ?></td>
-                        <td class="px-5 py-3"><?= htmlspecialchars($u['imone'] ?: $u['vardas'] . ' ' . $u['pavarde']) ?></td>
-                        <td class="px-5 py-3"><span class="rounded-full px-2.5 py-0.5 text-xs font-medium <?= $busKlase ?>"><?= $busTekstas ?></span></td>
-                        <td class="px-5 py-3 text-right whitespace-nowrap font-semibold tabular-nums"><?= eur(array_sum(array_column($manos, 'suma'))) ?></td>
-                        <td class="px-5 py-3 text-right">
-                            <button type="button" data-atidaryti="u<?= $id ?>"
-                                    title="Užsakymo detalės" aria-label="Užsakymo Nr. <?= $id ?> detalės"
-                                    class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50 hover:text-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z"/>
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/>
-                                </svg>
-                            </button>
+                    <tr class="<?= LENTELES_EILUTE ?>">
+                        <td class="px-4 py-3 font-semibold"><?= $id ?></td>
+                        <td class="whitespace-nowrap px-4 py-3 text-slate-600"><?= date('Y-m-d H:i', strtotime($u['pateikimo_data'])) ?></td>
+                        <td class="whitespace-nowrap px-4 py-3 text-slate-600"><?= htmlspecialchars($u['pristatymo_data'] ?? '—') ?></td>
+                        <td class="px-4 py-3"><?= htmlspecialchars($u['imone'] ?: $u['vardas'] . ' ' . $u['pavarde']) ?></td>
+                        <td class="px-4 py-3"><?= busenosZenkliukas($u['busena'], $busenos[$u['busena']]) ?></td>
+                        <td class="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums"><?= eur(array_sum(array_column($manos, 'suma'))) ?></td>
+                        <td class="px-4 py-3 text-right">
+                            <?= ikonosMygtukas('akis', "Užsakymo Nr. $id detalės", ['data-atidaryti' => "u$id"]) ?>
                         </td>
                     </tr>
                 <?php endforeach; ?>
@@ -189,110 +158,67 @@ require __DIR__ . '/../includes/header.php';
         $misrus = count($manos) !== count($visos);
         $manoSuma = array_sum(array_column($manos, 'suma'));
         $veiksmai = $misrus ? [] : (PEREJIMAI[$u['busena']] ?? []);
-        [$busTekstas, $busKlase] = $busenos[$u['busena']];
-        $vadybininkas = $u['vardas'] . ' ' . $u['pavarde'];
+        $po = '<div class="flex flex-wrap items-center gap-3 text-sm text-slate-500">'
+            . '<span>Pateikta ' . date('Y-m-d H:i', strtotime($u['pateikimo_data'])) . '</span>'
+            . ($u['pristatymo_data'] ? '<span>Pristatymas ' . htmlspecialchars($u['pristatymo_data']) . '</span>' : '')
+            . busenosZenkliukas($u['busena'], $busenos[$u['busena']]) . '</div>';
         ?>
-        <dialog id="u<?= $id ?>" class="w-full max-w-4xl rounded-xl p-0 shadow-xl backdrop:bg-slate-900/50">
-            <div class="flex items-start justify-between gap-4 px-6 py-4 border-b border-slate-200">
-                <div>
-                    <h2 class="text-lg font-semibold text-slate-800">Užsakymas Nr. <?= $id ?></h2>
-                    <div class="mt-1 flex flex-wrap items-center gap-3 text-sm text-slate-500">
-                        <span>Pateikta <?= date('Y-m-d H:i', strtotime($u['pateikimo_data'])) ?></span>
-                        <?php if ($u['pristatymo_data']): ?><span>Pristatymas <?= htmlspecialchars($u['pristatymo_data']) ?></span><?php endif; ?>
-                        <span class="rounded-full px-2.5 py-0.5 text-xs font-medium <?= $busKlase ?>"><?= $busTekstas ?></span>
-                    </div>
-                </div>
-                <form method="dialog">
-                    <button aria-label="Uždaryti" class="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/>
-                        </svg>
-                    </button>
-                </form>
-            </div>
-
+        <?= dialogoPradzia("u$id", "Užsakymas Nr. $id", ['po' => $po]) ?>
             <!-- Užsakovas -->
-            <div class="grid gap-x-8 gap-y-1 px-6 py-4 text-sm sm:grid-cols-2 bg-slate-50 border-b border-slate-200">
-                <div><span class="text-slate-500">Vadybininkas:</span> <?= htmlspecialchars($vadybininkas) ?></div>
+            <div class="grid gap-x-8 gap-y-1 border-b border-slate-200 bg-slate-50 px-6 py-4 text-sm sm:grid-cols-2">
+                <div><span class="text-slate-500">Vadybininkas:</span> <?= htmlspecialchars($u['vardas'] . ' ' . $u['pavarde']) ?></div>
                 <div><span class="text-slate-500">Įmonė:</span> <?= htmlspecialchars($u['imone'] ?? '—') ?></div>
-                <div><span class="text-slate-500">El. paštas:</span>
-                    <a href="mailto:<?= htmlspecialchars($u['pastas']) ?>" class="text-sky-700 hover:underline"><?= htmlspecialchars($u['pastas']) ?></a></div>
+                <div><span class="text-slate-500">El. paštas:</span> <?= nuorodaTekstu($u['pastas'], 'mailto:' . $u['pastas']) ?></div>
                 <div><span class="text-slate-500">Telefonas:</span> <?= htmlspecialchars($u['telefonas'] ?? '—') ?></div>
             </div>
 
             <div class="max-h-[50vh] overflow-auto">
-                <table class="w-full text-sm">
-                    <thead class="sticky top-0 bg-white text-left text-slate-600 border-b border-slate-200">
-                        <tr>
-                            <th class="px-6 py-3 font-medium">Dalis</th>
-                            <th class="px-4 py-3 font-medium text-right">Vnt. kaina</th>
-                            <th class="px-4 py-3 font-medium text-center">Užsakyta</th>
-                            <th class="px-4 py-3 font-medium text-right">Liko sandėlyje</th>
-                            <th class="px-6 py-3 font-medium text-right">Suma</th>
-                        </tr>
-                    </thead>
+                <table class="<?= LENTELE ?>">
+                    <?= lentelesGalva(['Dalis', 'Vnt. kaina' => 'right', 'Užsakyta' => 'center', 'Liko sandėlyje' => 'right', 'Suma' => 'right'], 'sticky top-0') ?>
                     <tbody class="divide-y divide-slate-100">
                         <?php foreach ($manos as $e): ?>
                             <tr>
-                                <td class="px-6 py-3">
+                                <td class="px-4 py-3">
                                     <div class="font-medium"><?= htmlspecialchars($e['pavadinimas']) ?></div>
                                     <div class="text-xs text-slate-500"><?= htmlspecialchars($e['gamintojas'] ?? '—') ?> · <?= htmlspecialchars($e['modelis'] ?? '—') ?></div>
                                 </td>
-                                <td class="px-4 py-3 text-right whitespace-nowrap"><?= eur((float)$e['suma'] / max(1, (int)$e['kiekis'])) ?></td>
-                                <td class="px-4 py-3 text-center whitespace-nowrap"><?= (int)$e['kiekis'] ?> vnt.</td>
-                                <td class="px-4 py-3 text-right whitespace-nowrap text-slate-500"><?= (int)$e['sandelyje'] ?> vnt.</td>
-                                <td class="px-6 py-3 text-right whitespace-nowrap font-medium"><?= eur($e['suma']) ?></td>
+                                <td class="whitespace-nowrap px-4 py-3 text-right"><?= eur((float)$e['suma'] / max(1, (int)$e['kiekis'])) ?></td>
+                                <td class="whitespace-nowrap px-4 py-3 text-center"><?= (int)$e['kiekis'] ?> vnt.</td>
+                                <td class="whitespace-nowrap px-4 py-3 text-right text-slate-500"><?= (int)$e['sandelyje'] ?> vnt.</td>
+                                <td class="whitespace-nowrap px-4 py-3 text-right font-medium"><?= eur($e['suma']) ?></td>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>
                     <tfoot class="border-t border-slate-200">
                         <tr>
-                            <td colspan="4" class="px-6 py-3 text-right text-slate-500">Iš viso</td>
-                            <td class="px-6 py-3 text-right whitespace-nowrap font-semibold"><?= eur($manoSuma) ?></td>
+                            <td colspan="4" class="px-4 py-3 text-right text-slate-500">Iš viso</td>
+                            <td class="whitespace-nowrap px-4 py-3 text-right font-semibold"><?= eur($manoSuma) ?></td>
                         </tr>
                     </tfoot>
                 </table>
             </div>
 
             <?php if ($misrus): ?>
-                <p class="px-6 py-3 text-xs text-amber-700 bg-amber-50 border-t border-amber-100">
-                    Šiame užsakyme yra ir kitų tiekėjų dalių, todėl rodomos tik jūsų dalys, o būsenos keisti negalima.
-                </p>
+                <?= dialogoPastaba('Šiame užsakyme yra ir kitų tiekėjų dalių, todėl rodomos tik jūsų dalys, o būsenos keisti negalima.', 'ispejimas') ?>
             <?php elseif ($veiksmai): ?>
-                <form method="post" class="flex justify-end gap-2 px-6 py-4 border-t border-slate-200 bg-slate-50">
+                <form method="post">
                     <input type="hidden" name="uzsakymo_id" value="<?= $id ?>">
-                    <?php foreach ($veiksmai as $nauja => $tekstas): ?>
-                        <button name="busena" value="<?= $nauja ?>"
-                                <?= $nauja === 'Atsauktas' ? 'onclick="return confirm(\'Ar tikrai norite atmesti užsakymą Nr. ' . $id . '?\')"' : '' ?>
-                                class="rounded-lg px-4 py-2 text-sm font-medium <?= $nauja === 'Atsauktas'
-                                    ? 'border border-red-300 bg-white text-red-600 hover:bg-red-50'
-                                    : 'bg-sky-600 text-white hover:bg-sky-700' ?>">
-                            <?= $tekstas ?>
-                        </button>
-                    <?php endforeach; ?>
+                    <?php
+                    $mygtukai = '';
+                    foreach ($veiksmai as $nauja => $tekstas) {
+                        $mygtukai .= $nauja === 'Atsauktas'
+                            ? mygtukas($tekstas, 'pavojingas', ['name' => 'busena', 'value' => $nauja,
+                                  'onclick' => "return confirm('Ar tikrai norite atmesti užsakymą Nr. $id?')"])
+                            : mygtukas($tekstas, 'pagrindinis', ['name' => 'busena', 'value' => $nauja]);
+                    }
+                    ?>
+                    <?= veiksmuJuosta($mygtukai) ?>
                 </form>
             <?php else: ?>
-                <p class="px-6 py-3 text-xs text-slate-500 border-t border-slate-200 bg-slate-50">Užsakymas užbaigtas, jo būsenos keisti nebegalima.</p>
+                <?= dialogoPastaba('Užsakymas užbaigtas, jo būsenos keisti nebegalima.') ?>
             <?php endif; ?>
-        </dialog>
+        <?= dialogoPabaiga() ?>
     <?php endforeach; ?>
 <?php endif; ?>
-
-<script>
-// Atidaryti popup paspaudus ikoną
-document.addEventListener('click', e => {
-    const btn = e.target.closest('[data-atidaryti]');
-    if (btn) document.getElementById(btn.dataset.atidaryti)?.showModal();
-});
-// Uždaryti paspaudus šalia lango
-document.querySelectorAll('dialog').forEach(d => {
-    d.addEventListener('click', e => { if (e.target === d) d.close(); });
-});
-// Po būsenos pakeitimo (#u12) atidarom tą užsakymą
-if (location.hash) {
-    const el = document.querySelector(location.hash);
-    if (el && el.tagName === 'DIALOG') el.showModal();
-}
-</script>
 
 <?php require __DIR__ . '/../includes/footer.php'; ?>

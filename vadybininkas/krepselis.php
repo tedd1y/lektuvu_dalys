@@ -88,50 +88,34 @@ $puslapioPavadinimas = 'Krepšelis';
 require __DIR__ . '/../includes/header.php';
 ?>
 
-<h1 class="text-2xl font-semibold mb-6">Krepšelis</h1>
+<h1 class="mb-6 text-2xl font-semibold">Krepšelis</h1>
 
-<div id="tuscias" class="hidden rounded-xl border-2 border-dashed border-slate-300 p-10 text-center text-slate-500">
-    Krepšelis tuščias.
-    <a href="daliu_paieska.php" class="text-sky-600 hover:underline">Ieškoti dalių →</a>
+<div id="tuscias" class="hidden">
+    <?= tusciaBusena('Krepšelis tuščias. ' . nuorodaTekstu('Ieškoti dalių →', 'daliu_paieska.php')) ?>
 </div>
 
 <div id="turinys" class="hidden">
-    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
-        <table class="w-full text-sm">
-            <thead class="bg-slate-50 text-left text-slate-600">
-                <tr>
-                    <th class="px-5 py-3 font-medium">Dalis</th>
-                    <th class="px-5 py-3 font-medium">Tiekėjas</th>
-                    <th class="px-5 py-3 font-medium text-right">Vnt. kaina</th>
-                    <th class="px-5 py-3 font-medium text-center">Kiekis</th>
-                    <th class="px-5 py-3 font-medium text-right">Suma</th>
-                    <th class="px-5 py-3 w-12"><span class="sr-only">Pašalinti</span></th>
-                </tr>
-            </thead>
+    <div class="<?= LENTELES_REMAS ?>">
+        <table class="<?= LENTELE ?>">
+            <?= lentelesGalva(['Dalis', 'Tiekėjas', 'Vnt. kaina' => 'right', 'Kiekis' => 'center', 'Suma' => 'right', 'Pašalinti' => 'paslepta']) ?>
             <tbody id="eilutes" class="divide-y divide-slate-100"></tbody>
             <tfoot class="border-t-2 border-slate-200 bg-slate-50">
                 <tr>
-                    <td colspan="3" class="px-5 py-3 font-semibold">Iš viso</td>
-                    <td id="viso-vnt" class="px-5 py-3 text-center font-semibold tabular-nums"></td>
-                    <td id="viso-suma" class="px-5 py-3 text-right font-semibold tabular-nums whitespace-nowrap"></td>
+                    <td colspan="3" class="px-4 py-3 font-semibold">Iš viso</td>
+                    <td id="viso-vnt" class="px-4 py-3 text-center font-semibold tabular-nums"></td>
+                    <td id="viso-suma" class="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums"></td>
                     <td></td>
                 </tr>
             </tfoot>
         </table>
     </div>
 
-    <div class="mt-4 flex justify-end">
-        <div class="flex gap-2">
-            <button type="button" id="isvalyti" class="rounded-lg px-4 py-2.5 text-sm text-slate-600 hover:bg-slate-200">
-                Išvalyti krepšelį
-            </button>
-            <form method="post" id="uzsakymo-forma">
-                <input type="hidden" name="krepselis" id="krepselio-duomenys">
-                <button class="rounded-lg bg-sky-600 px-5 py-2.5 font-medium text-white hover:bg-sky-700">
-                    Pateikti užsakymą
-                </button>
-            </form>
-        </div>
+    <div class="mt-4 flex justify-end gap-2">
+        <?= mygtukas('Išvalyti krepšelį', 'tekstinis', ['type' => 'button', 'id' => 'isvalyti']) ?>
+        <form method="post" id="uzsakymo-forma">
+            <input type="hidden" name="krepselis" id="krepselio-duomenys">
+            <?= mygtukas('Pateikti užsakymą') ?>
+        </form>
     </div>
 </div>
 
@@ -150,25 +134,23 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('turinys').classList.toggle('hidden', prekes.length === 0);
 
         document.getElementById('eilutes').innerHTML = prekes.map(p => `
-            <tr class="hover:bg-slate-50">
-                <td class="px-5 py-3">
+            <tr class="<?= LENTELES_EILUTE ?>">
+                <td class="px-4 py-3">
                     <div class="font-medium text-slate-800">${esc(p.pavadinimas)}</div>
                     <div class="text-xs text-slate-500">${esc(p.gamintojas || '—')} · ${esc(p.modelis || '—')}</div>
                 </td>
-                <td class="px-5 py-3 text-slate-600">${esc(p.tiekejas)}</td>
-                <td class="px-5 py-3 text-right whitespace-nowrap tabular-nums">${eur(p.kaina)}</td>
-                <td class="px-5 py-3">
-                    <div class="mx-auto flex w-fit items-center rounded-lg border border-slate-300">
+                <td class="px-4 py-3 text-slate-600">${esc(p.tiekejas)}</td>
+                <td class="whitespace-nowrap px-4 py-3 text-right tabular-nums">${eur(p.kaina)}</td>
+                <td class="px-4 py-3">
+                    <div class="mx-auto flex w-fit items-center border border-slate-300 bg-white">
                         <button type="button" data-minus="${p.id}" aria-label="Mažinti" class="px-3 py-1 text-lg leading-none hover:bg-slate-100 disabled:text-slate-300 disabled:hover:bg-transparent" ${p.kiekis <= 1 ? 'disabled' : ''}>−</button>
                         <span class="w-10 text-center tabular-nums">${p.kiekis}</span>
                         <button type="button" data-plius="${p.id}" aria-label="Didinti" class="px-3 py-1 text-lg leading-none hover:bg-slate-100 disabled:text-slate-300 disabled:hover:bg-transparent" ${p.kiekis >= p.sandelyje ? 'disabled' : ''}>+</button>
                     </div>
                 </td>
-                <td class="px-5 py-3 text-right whitespace-nowrap tabular-nums font-medium">${eur(p.kaina * p.kiekis)}</td>
-                <td class="px-5 py-3 text-right">
-                    <button type="button" data-salinti="${p.id}" aria-label="Pašalinti" class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 text-slate-600 hover:border-red-300 hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-sky-500">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
-                    </button>
+                <td class="whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums">${eur(p.kaina * p.kiekis)}</td>
+                <td class="px-4 py-3 text-right">
+                    <?= ikonosMygtukas('uzdaryti', 'Pašalinti', ['data-salinti' => '${p.id}'], 'pavojingas') ?>
                 </td>
             </tr>`).join('');
 

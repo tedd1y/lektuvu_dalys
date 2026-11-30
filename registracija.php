@@ -1,6 +1,7 @@
 <?php
 require __DIR__ . '/config/db.php';
 require __DIR__ . '/includes/auth.php';
+require __DIR__ . '/includes/komponentai.php';
 
 // jei prisijunges
 if (isset($_SESSION['naudotojo_id'])) {
@@ -53,35 +54,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-function laukas(string $name, string $label, string $value, string $type = 'text', bool $privalomas = true): void { ?>
-    <div>
-        <label for="<?= $name ?>" class="block text-sm font-medium text-slate-700 mb-1">
-            <?= htmlspecialchars($label) ?><?= $privalomas ? ' <span class="text-red-500">*</span>' : '' ?>
-        </label>
-        <input type="<?= $type ?>" id="<?= $name ?>" name="<?= $name ?>"
-               value="<?= htmlspecialchars($value) ?>" <?= $privalomas ? 'required' : '' ?>
-               class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500">
-    </div>
-<?php }
+$puslapioPavadinimas = 'Registracija';
+require __DIR__ . '/includes/head.php';
 ?>
-<!DOCTYPE html>
-<html lang="lt">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Registracija – Lėktuvo dalių užsakymų sistema</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-</head>
-<body class="bg-slate-100 min-h-screen flex items-center justify-center px-4 py-10">
+<body class="flex min-h-screen items-center justify-center bg-fonas px-4 py-10 font-sans text-slate-800 antialiased">
 
 <div class="w-full max-w-md">
-    <h1 class="text-center text-2xl font-semibold text-slate-800 mb-1">Lėktuvo dalių užsakymai</h1>
-    <p class="text-center text-slate-500 mb-6">Sukurkite paskyrą</p>
+    <h1 class="mb-1 text-center text-2xl font-semibold"><span class="text-primary">✈</span> Lėktuvų dalys</h1>
+    <p class="mb-6 text-center text-slate-500">Sukurkite paskyrą</p>
 
-    <div class="bg-white rounded-xl shadow p-6">
+    <div class="border border-slate-200 bg-white p-6">
         <?php if ($klaidos): ?>
-            <div class="mb-4 rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
-                <ul class="list-disc pl-4 space-y-0.5">
+            <div class="mb-4 border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                <ul class="list-disc space-y-0.5 pl-4">
                     <?php foreach ($klaidos as $k): ?>
                         <li><?= htmlspecialchars($k) ?></li>
                     <?php endforeach; ?>
@@ -91,27 +76,22 @@ function laukas(string $name, string $label, string $value, string $type = 'text
 
         <form method="post" class="space-y-4" novalidate>
             <div class="grid gap-4 sm:grid-cols-2">
-                <?php laukas('vardas', 'Vardas', $laukai['vardas']); ?>
-                <?php laukas('pavarde', 'Pavardė', $laukai['pavarde']); ?>
+                <?= laukas('vardas', 'Vardas', $laukai['vardas'], ['required' => true]) ?>
+                <?= laukas('pavarde', 'Pavardė', $laukai['pavarde'], ['required' => true]) ?>
             </div>
-            <?php laukas('pavadinimas', 'Įmonės pavadinimas', $laukai['pavadinimas'], 'text', false); ?>
-            <?php laukas('pastas', 'El. paštas', $laukai['pastas'], 'email'); ?>
-            <?php laukas('telefonas', 'Telefonas', $laukai['telefonas'], 'tel', false); ?>
+            <?= laukas('pavadinimas', 'Įmonės pavadinimas', $laukai['pavadinimas']) ?>
+            <?= laukas('pastas', 'El. paštas', $laukai['pastas'], ['type' => 'email', 'required' => true]) ?>
+            <?= laukas('telefonas', 'Telefonas', $laukai['telefonas'], ['type' => 'tel']) ?>
             <div class="grid gap-4 sm:grid-cols-2">
-                <?php laukas('slaptazodis', 'Slaptažodis', '', 'password'); ?>
-                <?php laukas('slaptazodis2', 'Pakartokite slaptažodį', '', 'password'); ?>
+                <?= laukas('slaptazodis', 'Slaptažodis', '', ['type' => 'password', 'required' => true]) ?>
+                <?= laukas('slaptazodis2', 'Pakartokite slaptažodį', '', ['type' => 'password', 'required' => true]) ?>
             </div>
-
-            <button type="submit"
-                    class="w-full rounded-lg bg-sky-600 px-4 py-2 font-medium text-white hover:bg-sky-700">
-                Registruotis
-            </button>
+            <?= mygtukas('Registruotis', 'pagrindinis', ['type' => 'submit', 'class' => 'w-full']) ?>
         </form>
     </div>
 
-    <p class="text-center text-sm text-slate-600 mt-4">
-        Jau turite paskyrą?
-        <a href="prisijungti.php" class="text-sky-600 hover:underline">Prisijunkite</a>
+    <p class="mt-4 text-center text-sm text-slate-600">
+        Jau turite paskyrą? <?= nuorodaTekstu('Prisijunkite', 'prisijungti.php') ?>
     </p>
 </div>
 

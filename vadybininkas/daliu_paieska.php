@@ -102,142 +102,91 @@ function nuoroda(array $keisti): string {
 function pristatymas(array $d): string {
     return pristatymoLaikas($d['pristatymo_laikas']);
 }
-function kaina($k): string {
-    return number_format((float)$k, 2, ',', ' ') . ' €';
-}
 
 $puslapioPavadinimas = 'Dalių paieška';
 require __DIR__ . '/../includes/header.php';
 ?>
 
-<h1 class="text-2xl font-semibold mb-6">Dalių paieška</h1>
+<h1 class="mb-6 text-2xl font-semibold">Dalių paieška</h1>
 
-<!-- Paieškos juosta -->
-<form method="get" class="mb-8 flex flex-col sm:flex-row gap-3">
-    <?php if ($pasirinkta): ?>
-        <!-- keičiant rikiavimą palyginimas lieka atidarytas -->
-        <input type="hidden" name="dalis" value="<?= (int)$pasirinkta['prekes_id'] ?>">
-    <?php endif; ?>
-    <input type="search" name="q" value="<?= htmlspecialchars($q) ?>" autofocus
-           placeholder="Įveskite dalies pavadinimą, gamintoją ar modelį…"
-           class="flex-1 rounded-lg border border-slate-300 bg-white px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-sky-500">
-    <select name="rik" onchange="this.form.submit()" aria-label="Rikiuoti"
-            class="rounded-lg border border-slate-300 bg-white px-3 py-2.5">
-        <?php foreach ($rikiavimai as $raktas => [$tekstas]): ?>
-            <option value="<?= $raktas ?>" <?= $rik === $raktas ? 'selected' : '' ?>><?= $tekstas ?></option>
-        <?php endforeach; ?>
-    </select>
-    <button class="rounded-lg bg-sky-600 px-6 py-2.5 font-medium text-white hover:bg-sky-700">Ieškoti</button>
-</form>
+<?php
+// Rikiavimas keičiamas iškart; paslėptas „dalis“ palieka palyginimą atidarytą
+$rikiavimas = pasirinkimas('rik', 'Rikiuoti', array_map(fn($r) => $r[0], $rikiavimai), $rik,
+    ['be_etiketes' => true, 'onchange' => 'this.form.submit()', 'class' => 'sm:w-56']);
+?>
+<?= paieska($q, 'Įveskite dalies pavadinimą, gamintoją ar modelį…', ['dalis' => $pasirinkta['prekes_id'] ?? null], $rikiavimas) ?>
 
 <?php if ($dalisId && !$pasirinkta): ?>
-    <div class="mb-6 rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">Tokia dalis nerasta.</div>
+    <?= pranesimas('Tokia dalis nerasta.', 'klaida') ?>
 <?php endif; ?>
 
 <!-- Palyginimas -->
 <?php if ($pasirinkta): ?>
-    <section class="mb-10 bg-white rounded-xl shadow-sm border border-sky-200">
-        <div class="flex items-start justify-between gap-4 px-5 py-4 border-b border-slate-200">
-            <div>
-                <h2 class="text-lg font-semibold">Lyginamos prekės</h2>
-            </div>
-            <a href="<?= htmlspecialchars(nuoroda(['dalis' => null])) ?>" class="text-sm text-slate-500 hover:text-slate-800">✕ Uždaryti</a>
+    <?php
+    $visos     = array_merge([$pasirinkta], $panasios);
+    $pigiausia = min(array_column($visos, 'kaina'));
+    ?>
+    <section class="mb-10 border border-primary-200 bg-white">
+        <div class="flex items-center justify-between gap-4 border-b border-slate-200 px-4 py-3">
+            <h2 class="text-lg font-semibold">Lyginamos prekės</h2>
+            <?= ikonosMygtukas('uzdaryti', 'Uždaryti palyginimą', ['href' => nuoroda(['dalis' => null])], 'begarsis') ?>
         </div>
-
-        <?php
-        $visos   = array_merge([$pasirinkta], $panasios);
-        $pigiausia = min(array_column($visos, 'kaina'));
-        ?>
         <div class="overflow-x-auto">
-            <table class="w-full text-sm">
-                <thead class="bg-slate-50 text-left text-slate-600">
-                    <tr>
-                        <th class="px-5 py-3 font-medium">Pavadinimas</th>
-                        <th class="px-5 py-3 font-medium">Tiekėjas</th>
-                        <th class="px-5 py-3 font-medium">Gamintojas</th>
-                        <th class="px-5 py-3 font-medium">Modelis</th>
-                        <th class="px-5 py-3 font-medium text-right">Pristatymas</th>
-                        <th class="px-5 py-3 font-medium text-right">Kaina</th>
-                        <th class="px-5 py-3 font-medium text-right">Sandėlyje</th>
-                        <th class="px-5 py-3"></th>
-                    </tr>
-                </thead>
+            <table class="<?= LENTELE ?>">
+                <?= lentelesGalva(['Pavadinimas', 'Tiekėjas', 'Gamintojas', 'Modelis', 'Pristatymas' => 'right', 'Kaina' => 'right', 'Sandėlyje' => 'right', 'Veiksmai' => 'paslepta']) ?>
                 <tbody class="divide-y divide-slate-100">
                     <?php foreach ($visos as $i => $d): ?>
-                        <tr class="<?= $i === 0 ? 'bg-sky-50' : 'hover:bg-slate-50' ?>">
-                            <td class="px-5 py-3 font-medium">
+                        <tr class="<?= $i === 0 ? 'bg-primary-50' : LENTELES_EILUTE ?>">
+                            <td class="px-4 py-3 font-medium">
                                 <?= htmlspecialchars($d['pavadinimas']) ?>
-                                <?php if ($i === 0): ?><span class="ml-1 rounded bg-sky-600 px-1.5 py-0.5 text-xs text-white">pasirinkta</span><?php endif; ?>
+                                <?php if ($i === 0): ?><span class="ml-1"><?= zenkliukas('pasirinkta', 'primary') ?></span><?php endif; ?>
                             </td>
-                            <td class="px-5 py-3">
-                                <a href="tiekejai.php?id=<?= (int)$d['tiekejo_id'] ?>" class="text-sky-700 hover:underline"><?= htmlspecialchars($d['tiekejas']) ?></a>
+                            <td class="px-4 py-3"><?= nuorodaTekstu($d['tiekejas'], 'tiekejai.php?id=' . (int)$d['tiekejo_id']) ?></td>
+                            <td class="px-4 py-3"><?= htmlspecialchars($d['gamintojas'] ?? '—') ?></td>
+                            <td class="px-4 py-3"><?= htmlspecialchars($d['modelis'] ?? '—') ?></td>
+                            <td class="whitespace-nowrap px-4 py-3 text-right"><?= pristatymas($d) ?></td>
+                            <td class="whitespace-nowrap px-4 py-3 text-right <?= (float)$d['kaina'] == (float)$pigiausia && count($visos) > 1 ? 'font-semibold text-green-700' : '' ?>">
+                                <?= eur($d['kaina']) ?>
                             </td>
-                            <td class="px-5 py-3"><?= htmlspecialchars($d['gamintojas'] ?? '—') ?></td>
-                            <td class="px-5 py-3"><?= htmlspecialchars($d['modelis'] ?? '—') ?></td>
-                            <td class="px-5 py-3 text-right whitespace-nowrap"><?= pristatymas($d) ?></td>
-                            <td class="px-5 py-3 text-right whitespace-nowrap <?= (float)$d['kaina'] == (float)$pigiausia && count($visos) > 1 ? 'text-green-700 font-semibold' : '' ?>">
-                                <?= kaina($d['kaina']) ?>
-                            </td>
-                            <td class="px-5 py-3 text-right whitespace-nowrap"><?= likutis($d) ?></td>
-                            <td class="px-5 py-3 text-right"><?= krepselioMygtukas($d, $d['tiekejas']) ?></td>
+                            <td class="whitespace-nowrap px-4 py-3 text-right"><?= likutis($d) ?></td>
+                            <td class="px-4 py-3 text-right"><?= krepselioMygtukas($d, $d['tiekejas']) ?></td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>
             </table>
         </div>
-
         <?php if (!$panasios): ?>
-            <p class="px-5 py-4 text-sm text-slate-500 border-t border-slate-100">Kiti tiekėjai panašių dalių nesiūlo.</p>
+            <p class="border-t border-slate-100 px-4 py-3 text-sm text-slate-500">Kiti tiekėjai panašių dalių nesiūlo.</p>
         <?php endif; ?>
     </section>
 <?php endif; ?>
 
 <!-- Rezultatai -->
-<h2 class="text-lg font-semibold mb-3">
+<h2 class="mb-3 text-lg font-semibold">
     <?= $q !== '' ? 'Rasta dalių: ' . count($dalys) : 'Visos dalys' ?>
 </h2>
 
 <?php if (!$dalys): ?>
-    <div class="rounded-xl border-2 border-dashed border-slate-300 p-10 text-center text-slate-500">
-        <?= $q !== '' ? 'Pagal „' . htmlspecialchars($q) . '“ nieko nerasta.' : 'Dalių sistemoje kol kas nėra.' ?>
-    </div>
+    <?= tusciaBusena($q !== '' ? 'Pagal „' . htmlspecialchars($q) . '“ nieko nerasta.' : 'Dalių sistemoje kol kas nėra.') ?>
 <?php else: ?>
-    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
-        <table class="w-full text-sm">
-            <thead class="bg-slate-50 text-left text-slate-600">
-                <tr>
-                    <th class="px-5 py-3 font-medium">Pavadinimas</th>
-                    <th class="px-5 py-3 font-medium">Tiekėjas</th>
-                    <th class="px-5 py-3 font-medium">Gamintojas</th>
-                    <th class="px-5 py-3 font-medium">Modelis</th>
-                    <th class="px-5 py-3 font-medium text-right">Pristatymas</th>
-                    <th class="px-5 py-3 font-medium text-right">Kaina</th>
-                    <th class="px-5 py-3 font-medium text-right">Sandėlyje</th>
-                    <th class="px-5 py-3"><span class="sr-only">Veiksmai</span></th>
-                </tr>
-            </thead>
+    <div class="<?= LENTELES_REMAS ?>">
+        <table class="<?= LENTELE ?>">
+            <?= lentelesGalva(['Pavadinimas', 'Tiekėjas', 'Gamintojas', 'Modelis', 'Pristatymas' => 'right', 'Kaina' => 'right', 'Sandėlyje' => 'right', 'Veiksmai' => 'paslepta']) ?>
             <tbody class="divide-y divide-slate-100">
                 <?php foreach ($dalys as $d): ?>
                     <?php $aktyvi = $pasirinkta && (int)$d['prekes_id'] === (int)$pasirinkta['prekes_id']; ?>
-                    <tr class="<?= $aktyvi ? 'bg-sky-50' : 'hover:bg-slate-50' ?>">
-                        <td class="px-5 py-3 font-medium text-slate-800"><?= htmlspecialchars($d['pavadinimas']) ?></td>
-                        <td class="px-5 py-3">
-                            <a href="tiekejai.php?id=<?= (int)$d['tiekejo_id'] ?>" class="text-sky-700 hover:underline"><?= htmlspecialchars($d['tiekejas']) ?></a>
-                        </td>
-                        <td class="px-5 py-3 text-slate-600"><?= htmlspecialchars($d['gamintojas'] ?? '—') ?></td>
-                        <td class="px-5 py-3 text-slate-600"><?= htmlspecialchars($d['modelis'] ?? '—') ?></td>
-                        <td class="px-5 py-3 text-right whitespace-nowrap text-slate-600"><?= pristatymas($d) ?></td>
-                        <td class="px-5 py-3 text-right whitespace-nowrap font-medium"><?= kaina($d['kaina']) ?></td>
-                        <td class="px-5 py-3 text-right whitespace-nowrap"><?= likutis($d) ?></td>
-                        <td class="px-5 py-3">
+                    <tr class="<?= $aktyvi ? 'bg-primary-50' : LENTELES_EILUTE ?>">
+                        <td class="px-4 py-3 font-medium text-slate-800"><?= htmlspecialchars($d['pavadinimas']) ?></td>
+                        <td class="px-4 py-3"><?= nuorodaTekstu($d['tiekejas'], 'tiekejai.php?id=' . (int)$d['tiekejo_id']) ?></td>
+                        <td class="px-4 py-3 text-slate-600"><?= htmlspecialchars($d['gamintojas'] ?? '—') ?></td>
+                        <td class="px-4 py-3 text-slate-600"><?= htmlspecialchars($d['modelis'] ?? '—') ?></td>
+                        <td class="whitespace-nowrap px-4 py-3 text-right text-slate-600"><?= pristatymas($d) ?></td>
+                        <td class="whitespace-nowrap px-4 py-3 text-right font-medium"><?= eur($d['kaina']) ?></td>
+                        <td class="whitespace-nowrap px-4 py-3 text-right"><?= likutis($d) ?></td>
+                        <td class="px-4 py-3">
                             <div class="flex items-center justify-end gap-2">
-                                <a href="<?= htmlspecialchars(nuoroda(['dalis' => (int)$d['prekes_id']])) ?>"
-                                   title="Palyginti su kitų tiekėjų dalimis" aria-label="Palyginti „<?= htmlspecialchars($d['pavadinimas']) ?>“"
-                                   class="inline-flex h-8 w-8 items-center justify-center rounded-lg border <?= $aktyvi ? 'border-sky-400 bg-sky-100 text-sky-800' : 'border-slate-300 text-slate-600 hover:bg-slate-50 hover:text-sky-700' ?>">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v17.25m0 0c-1.472 0-2.882.265-4.185.75M12 20.25c1.472 0 2.882.265 4.185.75M18.75 4.97A48.416 48.416 0 0 0 12 4.5c-2.291 0-4.545.16-6.75.47m13.5 0c1.01.143 2.01.317 3 .52m-3-.52 2.62 10.726c.122.499-.106 1.028-.589 1.202a5.988 5.988 0 0 1-2.031.352 5.988 5.988 0 0 1-2.031-.352c-.483-.174-.711-.703-.59-1.202L18.75 4.971Zm-16.5.52c.99-.203 1.99-.377 3-.52m0 0 2.62 10.726c.122.499-.106 1.028-.589 1.202a5.989 5.989 0 0 1-2.031.352 5.989 5.989 0 0 1-2.031-.352c-.483-.174-.711-.703-.59-1.202L5.25 4.971Z"/>
-                                    </svg>
-                                </a>
+                                <?= ikonosMygtukas('svarstykles', 'Palyginti „' . $d['pavadinimas'] . '“ su kitų tiekėjų dalimis',
+                                    ['href' => nuoroda(['dalis' => (int)$d['prekes_id']])], $aktyvi ? 'aktyvus' : 'numatytas') ?>
                                 <?= krepselioMygtukas($d, $d['tiekejas']) ?>
                             </div>
                         </td>

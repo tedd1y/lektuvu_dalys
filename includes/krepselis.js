@@ -70,7 +70,7 @@ const Krepselis = (() => {
             const k = krepselyje[parseInt(el.dataset.likutis, 10)] || 0;
             const liko = Math.max(0, sandelyje - k);
             el.innerHTML = (liko > 0 ? liko + ' vnt.' : '<span class="text-red-600">Nėra</span>')
-                + (k > 0 ? '<span class="block text-xs text-sky-700">' + k + ' krepšelyje</span>' : '');
+                + (k > 0 ? '<span class="block text-xs text-primary-700">' + k + ' krepšelyje</span>' : '');
         });
 
         // Mygtukas – fiksuoto dydžio ikona: keičiam tik būseną, ne tekstą
