@@ -1,7 +1,5 @@
 <?php
-require __DIR__ . '/config/db.php';
-require __DIR__ . '/includes/auth.php';
-require __DIR__ . '/includes/komponentai.php';
+require __DIR__ . '/includes/bootstrap.php';
 
 // jei prisijunges
 if (isset($_SESSION['naudotojo_id'])) {

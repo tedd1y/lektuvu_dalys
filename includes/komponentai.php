@@ -256,18 +256,32 @@ function zenkliukas(string $tekstas, string $spalva = 'pilka'): string
          . htmlspecialchars($tekstas) . '</span>';
 }
 
-// Užsakymo būsenos: raktas DB => [tekstas, spalva]
+// Užsakymo būsenos – vienintelė vieta, kur jos aprašytos.
+// Raktas – reikšmė DB (uzsakymas.busena). Eilės tvarka = rikiavimo tvarka sąrašuose (busenuTvarkaSql()).
+//   tekstas  – kaip rodoma vadybininkui
+//   tiekejui – kaip rodoma tiekėjui (jam „Pateiktas“ yra „Naujas“)
 const UZSAKYMO_BUSENOS = [
-    'Pateiktas' => ['Pateiktas', 'primary'],
-    'Priimtas'  => ['Priimtas',  'geltona'],
-    'Ivykdytas' => ['Įvykdytas', 'zalia'],
-    'Atsauktas' => ['Atšauktas', 'pilka'],
+    'Pateiktas' => ['tekstas' => 'Pateiktas', 'tiekejui' => 'Naujas',    'spalva' => 'primary'],
+    'Priimtas'  => ['tekstas' => 'Priimtas',  'tiekejui' => 'Priimtas',  'spalva' => 'geltona'],
+    'Ivykdytas' => ['tekstas' => 'Įvykdytas', 'tiekejui' => 'Įvykdytas', 'spalva' => 'zalia'],
+    'Atsauktas' => ['tekstas' => 'Atšauktas', 'tiekejui' => 'Atšauktas', 'spalva' => 'pilka'],
 ];
 
-function busenosZenkliukas(string $busena, ?string $tekstas = null): string
+function busenosTekstas(string $busena, bool $tiekejui = false): string
 {
-    [$numatytas, $spalva] = UZSAKYMO_BUSENOS[$busena] ?? [$busena, 'pilka'];
-    return zenkliukas($tekstas ?? $numatytas, $spalva);
+    return UZSAKYMO_BUSENOS[$busena][$tiekejui ? 'tiekejui' : 'tekstas'] ?? $busena;
+}
+
+// Būsenos kaip parinktys filtrams: ['Pateiktas' => 'Pateiktas', …]
+function busenuParinktys(bool $tiekejui = false): array
+{
+    $raktai = array_keys(UZSAKYMO_BUSENOS);
+    return array_combine($raktai, array_map(fn($b) => busenosTekstas($b, $tiekejui), $raktai));
+}
+
+function busenosZenkliukas(string $busena, bool $tiekejui = false): string
+{
+    return zenkliukas(busenosTekstas($busena, $tiekejui), UZSAKYMO_BUSENOS[$busena]['spalva'] ?? 'pilka');
 }
 
 // Naudotojų rolės: raktas DB (naudotojas.tipas) => [tekstas, spalva]
