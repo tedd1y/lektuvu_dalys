@@ -1,7 +1,5 @@
 <?php
-require __DIR__ . '/../config/db.php';
-require __DIR__ . '/../includes/auth.php';
-require __DIR__ . '/../includes/funkcijos.php';
+require __DIR__ . '/../includes/bootstrap.php';
 
 tikrintiRole('Vadybininkas');
 
@@ -119,7 +117,7 @@ if ($uzsakymai) {
     $stmt = $pdo->prepare(
         "SELECT up.eilutes_id, up.uzsakymo_id, up.kiekis, up.suma,
                 p.pavadinimas, p.gamintojas, p.modelis, p.kiekis AS sandelyje, p.pristatymas,
-                COALESCE(n.pavadinimas, CONCAT(n.vardas, ' ', n.pavarde)) AS tiekejas
+                " . rodomasVardasSql('n') . " AS tiekejas
          FROM uzsakymo_preke up
          JOIN preke p ON p.prekes_id = up.prekes_id
          JOIN naudotojas n ON n.naudotojo_id = p.tiekejo_id
@@ -140,7 +138,7 @@ require __DIR__ . '/../includes/header.php';
 
 <?php
 // Būsenos filtras – išskleidžiamas sąrašas šalia paieškos, keičiamas iškart
-$busenuParinktys = ['' => 'Visos būsenos'] + array_map(fn($b) => $b[0], UZSAKYMO_BUSENOS);
+$busenuParinktys = ['' => 'Visos būsenos'] + busenuParinktys();
 $busenosFiltras = pasirinkimas('busena', 'Būsena', $busenuParinktys, $filtras,
     ['be_etiketes' => true, 'onchange' => 'this.form.submit()', 'class' => 'sm:w-56']);
 ?>

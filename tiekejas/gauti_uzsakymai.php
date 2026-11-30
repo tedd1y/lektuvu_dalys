@@ -1,16 +1,20 @@
 <?php
-require __DIR__ . '/../config/db.php';
-require __DIR__ . '/../includes/auth.php';
-require __DIR__ . '/../includes/funkcijos.php';
+require __DIR__ . '/../includes/bootstrap.php';
 
 tikrintiRole('Tiekejas');
 
 $manoId = (int)$_SESSION['naudotojo_id'];
 
-// Leidžiami būsenos perėjimai: dabartinė => [nauja => mygtuko tekstas]
+// Ką tiekėjas gali daryti su užsakymu (būsenos – UZSAKYMO_BUSENOS):
+// dabartinė => [nauja => [mygtuko tekstas, žinutė „Užsakymas Nr. N …“]]
 const PEREJIMAI = [
-    'Pateiktas' => ['Priimtas' => 'Priimti', 'Atsauktas' => 'Atmesti'],
-    'Priimtas'  => ['Ivykdytas' => 'Pažymėti įvykdytu'],
+    'Pateiktas' => [
+        'Priimtas'  => ['Priimti', 'priimtas'],
+        'Atsauktas' => ['Atmesti', 'atmestas'],
+    ],
+    'Priimtas'  => [
+        'Ivykdytas' => ['Pažymėti įvykdytu', 'pažymėtas įvykdytu'],
+    ],
 ];
 
 // --- «extend» Pakeisti užsakymo būseną ---
@@ -53,8 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo->prepare('UPDATE uzsakymas SET busena = ? WHERE uzsakymo_id = ?')->execute([$nauja, $uzsakymoId]);
         $pdo->commit();
 
-        $tekstai = ['Priimtas' => 'priimtas', 'Atsauktas' => 'atmestas', 'Ivykdytas' => 'pažymėtas įvykdytu'];
-        grizti('sekme', "Užsakymas Nr. $uzsakymoId {$tekstai[$nauja]}.", "u$uzsakymoId");
+        grizti('sekme', "Užsakymas Nr. $uzsakymoId " . PEREJIMAI[$dabartine][$nauja][1] . '.', "u$uzsakymoId");
     } catch (RuntimeException $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         grizti('klaida', $e->getMessage(), "u$uzsakymoId");
@@ -62,13 +65,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // --- Peržiūrėti gautus užsakymus ---
-// Tiekėjui „Pateiktas“ rodomas kaip „Naujas“
-$busenos = ['Pateiktas' => 'Naujas', 'Priimtas' => 'Priimtas', 'Ivykdytas' => 'Įvykdytas', 'Atsauktas' => 'Atšauktas'];
-$filtras = array_key_exists($_GET['busena'] ?? '', $busenos) ? $_GET['busena'] : '';
+$filtras = array_key_exists($_GET['busena'] ?? '', UZSAKYMO_BUSENOS) ? $_GET['busena'] : '';
 
 // Užsakymai, kuriuose yra mano dalių
 $sql = "SELECT u.uzsakymo_id, u.pateikimo_data, u.pristatymo_data, u.busena,
-               v.vardas, v.pavarde, v.pavadinimas AS imone, v.pastas, v.telefonas
+               v.vardas, v.pavarde, v.pavadinimas AS imone, v.pastas, v.telefonas,
+               " . rodomasVardasSql('v') . " AS uzsakovas
         FROM uzsakymas u
         JOIN naudotojas v ON v.naudotojo_id = u.vadybininko_id
         WHERE EXISTS (SELECT 1 FROM uzsakymo_preke up JOIN preke p ON p.prekes_id = up.prekes_id
@@ -78,7 +80,7 @@ if ($filtras) {
     $sql .= ' AND u.busena = ?';
     $params[] = $filtras;
 }
-$sql .= " ORDER BY FIELD(u.busena, 'Pateiktas', 'Priimtas', 'Ivykdytas', 'Atsauktas'), u.pateikimo_data DESC";
+$sql .= ' ORDER BY ' . busenuTvarkaSql('u.busena') . ', u.pateikimo_data DESC';
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $uzsakymai = $stmt->fetchAll();
@@ -116,7 +118,7 @@ require __DIR__ . '/../includes/header.php';
 
 <nav class="mb-6 flex flex-wrap gap-2">
     <?= filtras('Visi', array_sum($kiekPagalBusena), 'gauti_uzsakymai.php', $filtras === '') ?>
-    <?php foreach ($busenos as $raktas => $tekstas): ?>
+    <?php foreach (busenuParinktys(true) as $raktas => $tekstas): ?>
         <?= filtras($tekstas, (int)($kiekPagalBusena[$raktas] ?? 0), "?busena=$raktas", $filtras === $raktas) ?>
     <?php endforeach; ?>
 </nav>
@@ -137,8 +139,8 @@ require __DIR__ . '/../includes/header.php';
                         <td class="px-4 py-3 font-semibold"><?= $id ?></td>
                         <td class="whitespace-nowrap px-4 py-3 text-slate-600"><?= date('Y-m-d H:i', strtotime($u['pateikimo_data'])) ?></td>
                         <td class="whitespace-nowrap px-4 py-3 text-slate-600"><?= htmlspecialchars($u['pristatymo_data'] ?? '—') ?></td>
-                        <td class="px-4 py-3"><?= htmlspecialchars($u['imone'] ?: $u['vardas'] . ' ' . $u['pavarde']) ?></td>
-                        <td class="px-4 py-3"><?= busenosZenkliukas($u['busena'], $busenos[$u['busena']]) ?></td>
+                        <td class="px-4 py-3"><?= htmlspecialchars($u['uzsakovas']) ?></td>
+                        <td class="px-4 py-3"><?= busenosZenkliukas($u['busena'], true) ?></td>
                         <td class="whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums"><?= eur(array_sum(array_column($manos, 'suma'))) ?></td>
                         <td class="px-4 py-3 text-right">
                             <?= ikonosMygtukas('akis', "Užsakymo Nr. $id detalės", ['data-atidaryti' => "u$id"]) ?>
@@ -161,7 +163,7 @@ require __DIR__ . '/../includes/header.php';
         $po = '<div class="flex flex-wrap items-center gap-3 text-sm text-slate-500">'
             . '<span>Pateikta ' . date('Y-m-d H:i', strtotime($u['pateikimo_data'])) . '</span>'
             . ($u['pristatymo_data'] ? '<span>Pristatymas ' . htmlspecialchars($u['pristatymo_data']) . '</span>' : '')
-            . busenosZenkliukas($u['busena'], $busenos[$u['busena']]) . '</div>';
+            . busenosZenkliukas($u['busena'], true) . '</div>';
         ?>
         <?= dialogoPradzia("u$id", "Užsakymas Nr. $id", ['po' => $po]) ?>
             <!-- Užsakovas -->
@@ -205,7 +207,7 @@ require __DIR__ . '/../includes/header.php';
                     <input type="hidden" name="uzsakymo_id" value="<?= $id ?>">
                     <?php
                     $mygtukai = '';
-                    foreach ($veiksmai as $nauja => $tekstas) {
+                    foreach ($veiksmai as $nauja => [$tekstas]) {
                         $mygtukai .= $nauja === 'Atsauktas'
                             ? mygtukas($tekstas, 'pavojingas', ['name' => 'busena', 'value' => $nauja,
                                   'onclick' => "return confirm('Ar tikrai norite atmesti užsakymą Nr. $id?')"])

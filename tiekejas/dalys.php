@@ -1,7 +1,5 @@
 <?php
-require __DIR__ . '/../config/db.php';
-require __DIR__ . '/../includes/auth.php';
-require __DIR__ . '/../includes/funkcijos.php';
+require __DIR__ . '/../includes/bootstrap.php';
 
 tikrintiRole('Tiekejas');
 
@@ -46,21 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         [$laukai, $klaidos, $kaina] = tikrintiDali($pdo, $_POST, $manoId, $id);
 
         if (!$klaidos) {
-            $stmt = $pdo->prepare(
-                'UPDATE preke SET pavadinimas = ?, kategorija = ?, gamintojas = ?, modelis = ?, kaina = ?, kiekis = ?, pristatymas = ?
-                 WHERE prekes_id = ? AND tiekejo_id = ?'
-            );
-            $stmt->execute([
-                $laukai['pavadinimas'],
-                $laukai['kategorija'],
-                arbaNull($laukai['gamintojas']),
-                arbaNull($laukai['modelis']),
-                $kaina,
-                (int)$laukai['kiekis'],
-                $laukai['pristatymas'],
-                $id,
-                $manoId,
-            ]);
+            issaugotiDali($pdo, $laukai, $kaina, $manoId, $id);
             grizti('sekme', "„{$laukai['pavadinimas']}“ atnaujinta.", "d$id");
         }
 
@@ -96,25 +80,6 @@ function reiksmes(array $d): array {
         'kiekis'      => (string)$d['kiekis'],
         'pristatymas' => (string)$d['pristatymas'],
     ];
-}
-
-// Dalies formos laukai popup lange. ID unikalūs kiekvienai daliai (pvz. kaina-12).
-function dalisLaukai(PDO $pdo, int $id, array $v, array $kl): string {
-    $l = fn(string $name, string $etikete, array $p = []) =>
-        laukas($name, $etikete, $v[$name], ['id' => "$name-$id", 'klaida' => $kl[$name] ?? null] + $p);
-
-    return $l('pavadinimas', 'Pavadinimas', ['maxlength' => 100, 'required' => true])
-        . '<div class="grid gap-4 sm:grid-cols-2">'
-        . $l('gamintojas', 'Gamintojas', ['maxlength' => 100])
-        . $l('modelis', 'Modelis', ['maxlength' => 100])
-        . '</div><div class="grid gap-4 sm:grid-cols-2">'
-        . $l('kaina', 'Kaina', ['inputmode' => 'decimal', 'required' => true, 'priedas' => '€'])
-        . $l('kiekis', 'Kiekis sandėlyje', ['type' => 'number', 'min' => 0, 'required' => true, 'priedas' => 'vnt.'])
-        . '</div><div class="grid gap-4 sm:grid-cols-2">'
-        . $l('kategorija', 'Kategorija', ['maxlength' => 100, 'required' => true, 'list' => 'kategorijos'])
-        . pasirinkimas('pristatymas', 'Pristatymo laikas', pristatymoParinktys($pdo), $v['pristatymas'],
-            ['id' => "pristatymas-$id", 'required' => true, 'klaida' => $kl['pristatymas'] ?? null])
-        . '</div>';
 }
 
 $puslapioPavadinimas = 'Mano dalys';
@@ -181,7 +146,7 @@ require __DIR__ . '/../includes/header.php';
                 <input type="hidden" name="prekes_id" value="<?= $id ?>">
 
                 <div class="space-y-4 px-6 py-5">
-                    <?= dalisLaukai($pdo, $id, $suKlaidomis ? $laukai : reiksmes($d), $suKlaidomis ? $klaidos : []) ?>
+                    <?= dalisLaukai($pdo, $suKlaidomis ? $laukai : reiksmes($d), $suKlaidomis ? $klaidos : [], (string)$id) ?>
                 </div>
 
                 <?= veiksmuJuosta(

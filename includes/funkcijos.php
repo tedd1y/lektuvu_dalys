@@ -88,6 +88,70 @@ function tikrintiDali(PDO $pdo, array $post, int $tiekejoId, int $isskyrusId = 0
     return [$laukai, $klaidos, $kaina];
 }
 
+// Dalies formos laukai. Naudojama pridedant (prideti_dalis.php) ir redaguojant (dalys.php popup).
+//   $v – laukų reikšmės, $kl – klaidos, $priesaga – ID priesaga, kai puslapyje kelios formos (pvz. kaina-12)
+// Kategorijų pasiūlymus (<datalist id="kategorijos">) puslapis įdeda pats – vieną kartą.
+function dalisLaukai(PDO $pdo, array $v, array $kl = [], string $priesaga = ''): string
+{
+    $id = fn(string $name) => $priesaga !== '' ? "$name-$priesaga" : $name;
+    $l  = fn(string $name, string $etikete, array $p = []) =>
+        laukas($name, $etikete, $v[$name], ['id' => $id($name), 'klaida' => $kl[$name] ?? null] + $p);
+
+    // „Pasirinkite…“ tik kol pristatymas dar nepasirinktas (naujai daliai)
+    $pristatymai = ($v['pristatymas'] === '' ? ['' => 'Pasirinkite…'] : []) + pristatymoParinktys($pdo);
+
+    return $l('pavadinimas', 'Pavadinimas', ['required' => true, 'maxlength' => 100, 'placeholder' => 'pvz. Hidraulinis siurblys'])
+        . '<div class="grid gap-4 sm:grid-cols-2">'
+        . $l('gamintojas', 'Gamintojas', ['maxlength' => 100, 'placeholder' => 'pvz. Parker'])
+        . $l('modelis', 'Modelis', ['maxlength' => 100, 'placeholder' => 'pvz. PV-200'])
+        . '</div><div class="grid gap-4 sm:grid-cols-2">'
+        . $l('kaina', 'Kaina', ['required' => true, 'inputmode' => 'decimal', 'placeholder' => '0,00', 'priedas' => '€'])
+        . $l('kiekis', 'Kiekis sandėlyje', ['required' => true, 'type' => 'number', 'min' => 0, 'inputmode' => 'numeric', 'placeholder' => '0', 'priedas' => 'vnt.'])
+        . '</div><div class="grid gap-4 sm:grid-cols-2">'
+        . $l('kategorija', 'Kategorija', ['required' => true, 'maxlength' => 100, 'placeholder' => 'pvz. Hidraulika', 'list' => 'kategorijos'])
+        . pasirinkimas('pristatymas', 'Pristatymo laikas', $pristatymai, $v['pristatymas'],
+            ['id' => $id('pristatymas'), 'required' => true, 'klaida' => $kl['pristatymas'] ?? null])
+        . '</div>';
+}
+
+// Įrašo patikrintą dalį (po tikrintiDali()): be $prekesId – nauja, su juo – atnaujina tiekėjo dalį.
+// Stulpeliai imami iš DALIES_LAUKAI, tad INSERT ir UPDATE visada sutampa.
+function issaugotiDali(PDO $pdo, array $laukai, string $kaina, int $tiekejoId, int $prekesId = 0): void
+{
+    $stulpeliai = array_keys(DALIES_LAUKAI);
+    $reiksmes = array_map(fn(string $k) => match ($k) {
+        'gamintojas', 'modelis' => arbaNull($laukai[$k]),
+        'kaina'                 => $kaina,
+        'kiekis'                => (int)$laukai[$k],
+        default                 => $laukai[$k],
+    }, $stulpeliai);
+
+    if ($prekesId > 0) {
+        $set = implode(', ', array_map(fn($k) => "$k = ?", $stulpeliai));
+        $pdo->prepare("UPDATE preke SET $set WHERE prekes_id = ? AND tiekejo_id = ?")
+            ->execute([...$reiksmes, $prekesId, $tiekejoId]);
+    } else {
+        $vietos = implode(', ', array_fill(0, count($stulpeliai), '?'));
+        $pdo->prepare('INSERT INTO preke (tiekejo_id, ' . implode(', ', $stulpeliai) . ") VALUES (?, $vietos)")
+            ->execute([$tiekejoId, ...$reiksmes]);
+    }
+}
+
+// Rodomas naudotojo vardas SQL užklausai: įmonės pavadinimas, o jei jo nėra – vardas ir pavardė.
+//   "SELECT " . rodomasVardasSql('n') . " AS tiekejas FROM naudotojas n"
+function rodomasVardasSql(string $lentele): string
+{
+    return "COALESCE(NULLIF($lentele.pavadinimas, ''), CONCAT($lentele.vardas, ' ', $lentele.pavarde))";
+}
+
+// ORDER BY dalis: užsakymai rikiuojami pagal būsenų eilės tvarką UZSAKYMO_BUSENOS
+//   "ORDER BY " . busenuTvarkaSql('u.busena') . ", u.pateikimo_data DESC"
+function busenuTvarkaSql(string $stulpelis): string
+{
+    // Raktai – mūsų pačių konstantos, ne naudotojo įvestis
+    return "FIELD($stulpelis, '" . implode("', '", array_keys(UZSAKYMO_BUSENOS)) . "')";
+}
+
 // Tuščią tekstą DB saugom kaip NULL
 function arbaNull(string $s): ?string
 {

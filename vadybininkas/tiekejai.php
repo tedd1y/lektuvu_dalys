@@ -1,7 +1,5 @@
 <?php
-require __DIR__ . '/../config/db.php';
-require __DIR__ . '/../includes/auth.php';
-require __DIR__ . '/../includes/funkcijos.php';
+require __DIR__ . '/../includes/bootstrap.php';
 
 tikrintiRole('Vadybininkas');
 
@@ -9,6 +7,7 @@ $q = trim($_GET['q'] ?? '');
 
 // Tiekėjai su jų prekių skaičiumi (jei įvesta – filtruojam pagal pavadinimą)
 $sql = "SELECT n.naudotojo_id, n.vardas, n.pavarde, n.pavadinimas, n.pastas, n.telefonas,
+               " . rodomasVardasSql('n') . " AS rodomas,
                COUNT(p.prekes_id) AS prekiu_sk
         FROM naudotojas n
         LEFT JOIN preke p ON p.tiekejo_id = n.naudotojo_id
@@ -20,7 +19,7 @@ if ($q !== '') {
     $like = '%' . addcslashes($q, '%_\\') . '%';
     $params = [$like, $like];
 }
-$sql .= ' GROUP BY n.naudotojo_id ORDER BY COALESCE(n.pavadinimas, n.pavarde)';
+$sql .= ' GROUP BY n.naudotojo_id ORDER BY rodomas';
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $tiekejai = $stmt->fetchAll();
@@ -41,10 +40,6 @@ foreach ($pdo->query(
 $atidarytiId = (int)($_GET['id'] ?? 0);
 $ids = array_map('intval', array_column($tiekejai, 'naudotojo_id'));
 $nerastas = $atidarytiId && !in_array($atidarytiId, $ids, true);
-
-function tiekejoPavadinimas(array $t): string {
-    return $t['pavadinimas'] ?: $t['vardas'] . ' ' . $t['pavarde'];
-}
 
 $puslapioPavadinimas = 'Tiekėjai';
 require __DIR__ . '/../includes/header.php';
@@ -70,7 +65,7 @@ require __DIR__ . '/../includes/header.php';
                     <?php $id = (int)$t['naudotojo_id']; ?>
                     <tr class="<?= LENTELES_EILUTE ?>">
                         <td class="px-4 py-3">
-                            <div class="font-medium text-slate-800"><?= htmlspecialchars(tiekejoPavadinimas($t)) ?></div>
+                            <div class="font-medium text-slate-800"><?= htmlspecialchars($t['rodomas']) ?></div>
                             <?php if ($t['pavadinimas']): ?>
                                 <div class="text-xs text-slate-500"><?= htmlspecialchars($t['vardas'] . ' ' . $t['pavarde']) ?></div>
                             <?php endif; ?>
@@ -79,7 +74,7 @@ require __DIR__ . '/../includes/header.php';
                         <td class="whitespace-nowrap px-4 py-3 text-slate-600"><?= htmlspecialchars($t['telefonas'] ?? '—') ?></td>
                         <td class="px-4 py-3 text-center tabular-nums"><?= (int)$t['prekiu_sk'] ?></td>
                         <td class="px-4 py-3 text-right">
-                            <?= ikonosMygtukas('dalys', 'Peržiūrėti ' . tiekejoPavadinimas($t) . ' siūlomas dalis', ['data-atidaryti' => "tiekejas-$id"]) ?>
+                            <?= ikonosMygtukas('dalys', 'Peržiūrėti ' . $t['rodomas'] . ' siūlomas dalis', ['data-atidaryti' => "tiekejas-$id"]) ?>
                         </td>
                     </tr>
                 <?php endforeach; ?>
@@ -90,7 +85,7 @@ require __DIR__ . '/../includes/header.php';
     <!-- Popup langai su tiekėjų dalimis -->
     <?php foreach ($tiekejai as $t): ?>
         <?php $id = (int)$t['naudotojo_id']; $prekes = $dalysPagalTiekeja[$id] ?? []; ?>
-        <?= dialogoPradzia("tiekejas-$id", tiekejoPavadinimas($t), ['plotis' => 'max-w-5xl', 'atidarytiIskart' => $id === $atidarytiId]) ?>
+        <?= dialogoPradzia("tiekejas-$id", $t['rodomas'], ['plotis' => 'max-w-5xl', 'atidarytiIskart' => $id === $atidarytiId]) ?>
             <?php if (!$prekes): ?>
                 <p class="px-6 py-10 text-center text-slate-500">Šis tiekėjas dalių kol kas nesiūlo.</p>
             <?php else: ?>
@@ -106,7 +101,7 @@ require __DIR__ . '/../includes/header.php';
                                     <td class="whitespace-nowrap px-4 py-3 text-right text-slate-600"><?= htmlspecialchars($p['pristatymas']) ?></td>
                                     <td class="whitespace-nowrap px-4 py-3 text-right"><?= eur($p['kaina']) ?></td>
                                     <td class="whitespace-nowrap px-4 py-3 text-right"><?= likutis($p) ?></td>
-                                    <td class="px-4 py-3 text-right"><?= krepselioMygtukas($p, tiekejoPavadinimas($t)) ?></td>
+                                    <td class="px-4 py-3 text-right"><?= krepselioMygtukas($p, $t['rodomas']) ?></td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>

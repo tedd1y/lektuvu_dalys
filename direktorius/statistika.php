@@ -1,7 +1,5 @@
 <?php
-require __DIR__ . '/../config/db.php';
-require __DIR__ . '/../includes/auth.php';
-require __DIR__ . '/../includes/funkcijos.php';
+require __DIR__ . '/../includes/bootstrap.php';
 
 tikrintiRole('Direktorius');
 
@@ -11,7 +9,7 @@ tikrintiRole('Direktorius');
 // Rodoma vėliausia dar nepristatytų (Pateiktas / Priimtas) užsakymų data.
 $dalys = $pdo->query(
     "SELECT p.prekes_id, p.pavadinimas, p.gamintojas, p.modelis,
-            COALESCE(t.pavadinimas, CONCAT(t.vardas, ' ', t.pavarde)) AS tiekejas,
+            " . rodomasVardasSql('t') . " AS tiekejas,
             SUM(up.kiekis) AS kiekis,
             SUM(up.suma)   AS suma,
             SUM(u.busena IN ('Pateiktas', 'Priimtas')) AS laukiama,
