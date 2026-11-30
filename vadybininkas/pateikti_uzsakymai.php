@@ -228,8 +228,7 @@ $busenosFiltras = pasirinkimas('busena', 'Būsena', $busenuParinktys, $filtras,
                 <?php if ($galimaKeisti): ?>
                     <?= veiksmuJuosta(
                         mygtukas('Atšaukti užsakymą', 'pavojingas', ['type' => 'submit', 'form' => "atsaukti-$id"])
-                        . mygtukas('Išsaugoti pakeitimus'),
-                        'Nustačius kiekį 0, dalis pašalinama iš užsakymo.'
+                        . mygtukas('Išsaugoti pakeitimus')
                     ) ?>
                 <?php endif; ?>
             </form>
@@ -240,8 +239,6 @@ $busenosFiltras = pasirinkimas('busena', 'Būsena', $busenuParinktys, $filtras,
                     <input type="hidden" name="uzsakymo_id" value="<?= $id ?>">
                     <input type="hidden" name="veiksmas" value="atsaukti">
                 </form>
-            <?php else: ?>
-                <?= dialogoPastaba('Užsakymo, kurio būsena „' . UZSAKYMO_BUSENOS[$u['busena']][0] . '“, keisti ar atšaukti nebegalima.') ?>
             <?php endif; ?>
         <?= dialogoPabaiga() ?>
     <?php endforeach; ?>
