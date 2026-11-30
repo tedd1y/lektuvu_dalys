@@ -153,10 +153,55 @@ function pasirinkimas(string $name, string $etikete, array $parinktys, ?string $
     return $beEtiketes ? $html : '<div>' . etikete($id, $etikete) . $html . '</div>';
 }
 
+// Išskleidžiamas sąrašas su paieška (įvedus tekstą parinktys filtruojamos). Elgesį valdo includes/sasaja.js.
+// $parinktys: reikšmė => tekstas; '' reikšmė – „visi“ (jos tekstas tampa placeholder).
+// $p: be_etiketes, pateikti (pasirinkus iškart siunčia formą), id, class
+//   ieskomasPasirinkimas('tiekejas', 'Tiekėjas', ['' => 'Visi tiekėjai'] + $tiekejai, $id, ['pateikti' => true])
+function ieskomasPasirinkimas(string $name, string $etikete, array $parinktys, ?string $pasirinkta = null, array $p = []): string
+{
+    $id = $p['id'] ?? $name;
+    $tuscias = $parinktys[''] ?? '';
+    $rodoma  = ($pasirinkta !== null && $pasirinkta !== '') ? ($parinktys[$pasirinkta] ?? '') : '';
+
+    $laukas = '<input' . attr([
+        'type' => 'text', 'id' => $id, 'value' => $rodoma, 'placeholder' => $tuscias ?: $etikete,
+        'autocomplete' => 'off', 'role' => 'combobox', 'aria-expanded' => 'false', 'aria-controls' => "$id-sarasas",
+        'aria-label' => !empty($p['be_etiketes']) ? $etikete : null,
+        'class' => ivestiesKlases() . ' pr-8',
+    ]) . '>';
+
+    $sarasas = '<ul id="' . htmlspecialchars("$id-sarasas") . '" role="listbox" '
+             . 'class="absolute left-0 right-0 top-full z-30 mt-px hidden max-h-64 overflow-auto border border-slate-300 bg-white text-sm shadow-lg">';
+    foreach ($parinktys as $reiksme => $tekstas) {
+        $sarasas .= '<li' . attr(['role' => 'option', 'data-reiksme' => $reiksme,
+                                  'aria-selected' => (string)$reiksme === (string)$pasirinkta ? 'true' : 'false',
+                                  'class' => 'cursor-pointer px-3 py-2 hover:bg-primary-50 aria-selected:font-medium aria-selected:text-primary-800']) . '>'
+                  . htmlspecialchars($tekstas) . '</li>';
+    }
+    $sarasas .= '<li data-nera class="hidden px-3 py-2 text-slate-400">Nieko nerasta</li></ul>';
+
+    $html = '<div' . attr(['class' => trim('relative ' . ($p['class'] ?? '')), 'data-ieskomas' => true, 'data-pateikti' => !empty($p['pateikti'])]) . '>'
+          . '<input' . attr(['type' => 'hidden', 'name' => $name, 'value' => $pasirinkta ?? '']) . '>'
+          . $laukas
+          . '<svg xmlns="http://www.w3.org/2000/svg" class="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5"/></svg>'
+          . $sarasas . '</div>';
+
+    return !empty($p['be_etiketes']) ? $html : '<div>' . etikete($id, $etikete) . $html . '</div>';
+}
+
 function etikete(string $id, string $tekstas, bool $privalomas = false): string
 {
     return '<label for="' . htmlspecialchars($id) . '" class="mb-1 block text-sm font-medium text-slate-700">'
          . htmlspecialchars($tekstas) . ($privalomas ? ' <span class="text-red-500">*</span>' : '') . '</label>';
+}
+
+// Paieškos laukas be etiketės (placeholder tampa aria-label)
+//   paieskosLaukas('modelis', $modelis, 'Modelis')
+function paieskosLaukas(string $name, string $reiksme, string $placeholder, array $attr = []): string
+{
+    $attr = suKlasemis(ivestiesKlases(), $attr + ['type' => 'search', 'name' => $name, 'value' => $reiksme,
+                                                  'placeholder' => $placeholder, 'aria-label' => $placeholder]);
+    return '<input' . attr($attr) . '>';
 }
 
 // Paieškos juosta: laukas + mygtukas „Ieškoti“.
@@ -168,8 +213,7 @@ function paieska(string $reiksme, string $placeholder, array $paslepti = [], str
     foreach ($paslepti as $k => $v) {
         if ($v !== null && $v !== '') $html .= '<input' . attr(['type' => 'hidden', 'name' => $k, 'value' => $v]) . '>';
     }
-    $html .= '<input' . attr(['type' => 'search', 'name' => 'q', 'value' => $reiksme, 'placeholder' => $placeholder,
-                              'aria-label' => $placeholder, 'class' => ivestiesKlases() . ' sm:flex-1']) . '>'
+    $html .= paieskosLaukas('q', $reiksme, $placeholder, ['class' => 'sm:flex-1'])
            . $pries
            . mygtukas('Ieškoti')
            . $po

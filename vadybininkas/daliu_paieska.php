@@ -5,7 +5,12 @@ require __DIR__ . '/../includes/funkcijos.php';
 
 tikrintiRole('Vadybininkas');
 
-$q       = trim($_GET['q'] ?? '');
+// Filtrai: pavadinimas, tiekėjas, gamintojas, modelis
+$q          = trim($_GET['q'] ?? '');
+$tiekejoId  = (int)($_GET['tiekejas'] ?? 0);
+$gamintojas = trim($_GET['gamintojas'] ?? '');
+$modelis    = trim($_GET['modelis'] ?? '');
+$filtruota  = $q !== '' || $tiekejoId || $gamintojas !== '' || $modelis !== '';
 $dalisId = (int)($_GET['dalis'] ?? 0);
 
 // raktas => [tekstas sąraše, ORDER BY]
@@ -28,25 +33,28 @@ function likeReiksme(string $s): string {
     return '%' . addcslashes($s, '%_\\') . '%';
 }
 
-// --- Paieška arba atsitiktinės dalys ---
-if ($q !== '') {
-    $stmt = $pdo->prepare(
-        "SELECT $laukai
-         FROM preke p JOIN naudotojas n ON n.naudotojo_id = p.tiekejo_id
-         WHERE p.pavadinimas LIKE :q1 OR p.gamintojas LIKE :q2 OR p.modelis LIKE :q3
-         ORDER BY $orderBy"
-    );
-    $like = likeReiksme($q);
-    $stmt->execute(['q1' => $like, 'q2' => $like, 'q3' => $like]);
-    $dalys = $stmt->fetchAll();
-} else {
-    // Be paieškos – visos dalys
-    $dalys = $pdo->query(
-        "SELECT $laukai
-         FROM preke p JOIN naudotojas n ON n.naudotojo_id = p.tiekejo_id
-         ORDER BY $orderBy"
-    )->fetchAll();
-}
+// --- Paieška pagal filtrus (be filtrų – visos dalys) ---
+$salygos = ['1'];
+$params  = [];
+if ($q !== '')          { $salygos[] = 'p.pavadinimas LIKE ?'; $params[] = likeReiksme($q); }
+if ($tiekejoId)         { $salygos[] = 'p.tiekejo_id = ?';     $params[] = $tiekejoId; }
+if ($gamintojas !== '') { $salygos[] = 'p.gamintojas LIKE ?';  $params[] = likeReiksme($gamintojas); }
+if ($modelis !== '')    { $salygos[] = 'p.modelis LIKE ?';     $params[] = likeReiksme($modelis); }
+
+$stmt = $pdo->prepare(
+    "SELECT $laukai
+     FROM preke p JOIN naudotojas n ON n.naudotojo_id = p.tiekejo_id
+     WHERE " . implode(' AND ', $salygos) . "
+     ORDER BY $orderBy"
+);
+$stmt->execute($params);
+$dalys = $stmt->fetchAll();
+
+// Tiekėjų sąrašas filtrui
+$tiekejai = $pdo->query(
+    "SELECT naudotojo_id, COALESCE(pavadinimas, CONCAT(vardas, ' ', pavarde)) AS pav
+     FROM naudotojas WHERE tipas = 'Tiekejas' ORDER BY pav"
+)->fetchAll(PDO::FETCH_KEY_PAIR);
 
 // --- «extend» Palyginti panašias dalis ---
 $pasirinkta = null;
@@ -96,7 +104,8 @@ if ($pasirinkta) {
 
 // Pagalbinės funkcijos
 function nuoroda(array $keisti): string {
-    $p = array_merge(['q' => $_GET['q'] ?? null, 'rik' => $_GET['rik'] ?? null, 'dalis' => $_GET['dalis'] ?? null], $keisti);
+    $esami = array_intersect_key($_GET, array_flip(['q', 'tiekejas', 'gamintojas', 'modelis', 'rik', 'dalis']));
+    $p = array_merge($esami, $keisti);
     return '?' . http_build_query(array_filter($p, fn($v) => $v !== null && $v !== ''));
 }
 function pristatymas(array $d): string {
@@ -109,12 +118,27 @@ require __DIR__ . '/../includes/header.php';
 
 <h1 class="mb-6 text-2xl font-semibold">Dalių paieška</h1>
 
-<?php
-// Rikiavimas keičiamas iškart; paslėptas „dalis“ palieka palyginimą atidarytą
-$rikiavimas = pasirinkimas('rik', 'Rikiuoti', array_map(fn($r) => $r[0], $rikiavimai), $rik,
-    ['be_etiketes' => true, 'onchange' => 'this.form.submit()', 'class' => 'sm:w-56']);
-?>
-<?= paieska($q, 'Įveskite dalies pavadinimą, gamintoją ar modelį…', ['dalis' => $pasirinkta['prekes_id'] ?? null], $rikiavimas) ?>
+<!-- Filtrai: 4 stulpelių tinklelis – pavadinimas užima 3, „Ieškoti“ tokio pat pločio kaip rikiavimas po juo -->
+<form method="get" class="mb-6 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+    <?php if ($pasirinkta): ?>
+        <!-- keičiant filtrus palyginimas lieka atidarytas -->
+        <input type="hidden" name="dalis" value="<?= (int)$pasirinkta['prekes_id'] ?>">
+    <?php endif; ?>
+    <div class="flex gap-2 sm:col-span-2 lg:col-span-3">
+        <?= paieskosLaukas('q', $q, 'Ieškoti pagal pavadinimą…', ['class' => 'flex-1 py-2.5 text-base', 'autofocus' => $q === '' && !$pasirinkta]) ?>
+        <?php if ($filtruota): ?>
+            <?= ikonosMygtukas('uzdaryti', 'Išvalyti filtrus', ['href' => nuoroda(['q' => null, 'tiekejas' => null, 'gamintojas' => null, 'modelis' => null]), 'class' => 'h-auto w-11']) ?>
+        <?php endif; ?>
+    </div>
+    <?= mygtukas('Ieškoti', 'pagrindinis', ['class' => 'w-full sm:col-span-2 lg:col-span-1']) ?>
+
+    <?= ieskomasPasirinkimas('tiekejas', 'Tiekėjas', ['' => 'Visi tiekėjai'] + $tiekejai, $tiekejoId ? (string)$tiekejoId : '',
+        ['be_etiketes' => true, 'pateikti' => true]) ?>
+    <?= paieskosLaukas('gamintojas', $gamintojas, 'Gamintojas') ?>
+    <?= paieskosLaukas('modelis', $modelis, 'Modelis') ?>
+    <?= pasirinkimas('rik', 'Rikiuoti', array_map(fn($r) => $r[0], $rikiavimai), $rik,
+        ['be_etiketes' => true, 'onchange' => 'this.form.submit()']) ?>
+</form>
 
 <?php if ($dalisId && !$pasirinkta): ?>
     <?= pranesimas('Tokia dalis nerasta.', 'klaida') ?>
@@ -161,13 +185,8 @@ $rikiavimas = pasirinkimas('rik', 'Rikiuoti', array_map(fn($r) => $r[0], $rikiav
     </section>
 <?php endif; ?>
 
-<!-- Rezultatai -->
-<h2 class="mb-3 text-lg font-semibold">
-    <?= $q !== '' ? 'Rasta dalių: ' . count($dalys) : 'Visos dalys' ?>
-</h2>
-
 <?php if (!$dalys): ?>
-    <?= tusciaBusena($q !== '' ? 'Pagal „' . htmlspecialchars($q) . '“ nieko nerasta.' : 'Dalių sistemoje kol kas nėra.') ?>
+    <?= tusciaBusena($filtruota ? 'Pagal pasirinktus filtrus dalių nerasta.' : 'Dalių sistemoje kol kas nėra.') ?>
 <?php else: ?>
     <div class="<?= LENTELES_REMAS ?>">
         <table class="<?= LENTELE ?>">
