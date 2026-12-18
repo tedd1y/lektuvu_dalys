@@ -11,124 +11,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $veiksmas   = $_POST['veiksmas'] ?? '';
 
     try {
-        $pdo->beginTransaction();
-
-        // Užsakymas turi būti mano ir dar „Pateiktas“
-        $stmt = $pdo->prepare('SELECT busena FROM uzsakymas WHERE uzsakymo_id = ? AND vadybininko_id = ? FOR UPDATE');
-        $stmt->execute([$uzsakymoId, $manoId]);
-        $busena = $stmt->fetchColumn();
-
-        if ($busena === false) {
-            throw new RuntimeException('Užsakymas nerastas.');
-        }
-        if ($busena !== 'Pateiktas') {
-            throw new RuntimeException('Keisti ar atšaukti galima tik užsakymą, kurio būsena „Pateiktas“.');
-        }
-
-        if ($veiksmas === 'atsaukti') {
-            grazintiLikuti($pdo, $uzsakymoId);
-            $pdo->prepare("UPDATE uzsakymas SET busena = 'Atsauktas' WHERE uzsakymo_id = ?")->execute([$uzsakymoId]);
-            $pdo->commit();
-            grizti('sekme', "Užsakymas Nr. $uzsakymoId atšauktas.", "u$uzsakymoId");
-        }
-
-        if ($veiksmas === 'redaguoti') {
-            $nauji = $_POST['kiekis'] ?? [];
-
-            $stmt = $pdo->prepare(
-                'SELECT up.eilutes_id, up.prekes_id, up.kiekis, up.suma, p.pavadinimas, p.kiekis AS sandelyje
-                 FROM uzsakymo_preke up JOIN preke p ON p.prekes_id = up.prekes_id
-                 WHERE up.uzsakymo_id = ? FOR UPDATE'
-            );
-            $stmt->execute([$uzsakymoId]);
-            $eilutes = $stmt->fetchAll();
-
-            $liks = 0;
-            foreach ($eilutes as $e) {
-                $k = (int)($nauji[$e['eilutes_id']] ?? $e['kiekis']);
-                if ($k < 0) {
-                    throw new RuntimeException('Kiekis negali būti neigiamas.');
-                }
-                // Užsakytas kiekis jau atimtas iš sandėlio, tad galima turėti iki (likutis + dabar užsakyta)
-                $galima = (int)$e['sandelyje'] + (int)$e['kiekis'];
-                if ($k > $galima) {
-                    throw new RuntimeException('„' . $e['pavadinimas'] . '“ galima užsakyti daugiausiai ' . $galima . ' vnt.');
-                }
-                if ($k > 0) $liks++;
-            }
-            if ($liks === 0) {
-                throw new RuntimeException('Užsakyme turi likti bent viena dalis. Jei užsakymas nebereikalingas – atšaukite jį.');
-            }
-
-            // Vieneto kaina lieka tokia, kokia buvo pateikiant užsakymą
-            $atnaujinti = $pdo->prepare('UPDATE uzsakymo_preke SET kiekis = ?, suma = ? WHERE eilutes_id = ?');
-            $istrinti   = $pdo->prepare('DELETE FROM uzsakymo_preke WHERE eilutes_id = ?');
-            $likutis    = $pdo->prepare('UPDATE preke SET kiekis = kiekis - ? WHERE prekes_id = ?');
-            foreach ($eilutes as $e) {
-                $k = (int)($nauji[$e['eilutes_id']] ?? $e['kiekis']);
-                $likutis->execute([$k - (int)$e['kiekis'], $e['prekes_id']]);   // padidinus – atimam, sumažinus – grąžinam
-                if ($k === 0) {
-                    $istrinti->execute([$e['eilutes_id']]);
-                } else {
-                    $vnt = (float)$e['suma'] / (int)$e['kiekis'];
-                    $atnaujinti->execute([$k, round($vnt * $k, 2), $e['eilutes_id']]);
-                }
-            }
-
-            $pdo->commit();
-            grizti('sekme', "Užsakymas Nr. $uzsakymoId atnaujintas.", "u$uzsakymoId");
-        }
-
-        throw new RuntimeException('Nežinomas veiksmas.');
+        match ($veiksmas) {
+            'atsaukti'  => atsauktiUzsakyma($pdo, $uzsakymoId, $manoId),
+            'redaguoti' => redaguotiUzsakyma($pdo, $uzsakymoId, $manoId, (array)($_POST['kiekis'] ?? [])),
+            default     => throw new RuntimeException('Nežinomas veiksmas.'),
+        };
     } catch (RuntimeException $e) {
-        if ($pdo->inTransaction()) $pdo->rollBack();
         grizti('klaida', $e->getMessage(), "u$uzsakymoId");
     }
+    grizti('sekme', "Užsakymas Nr. $uzsakymoId " . ($veiksmas === 'atsaukti' ? 'atšauktas.' : 'atnaujintas.'), "u$uzsakymoId");
 }
 
 // --- Sąrašas ---
 $filtras = array_key_exists($_GET['busena'] ?? '', UZSAKYMO_BUSENOS) ? $_GET['busena'] : '';
 $q       = trim($_GET['q'] ?? '');
-$ieskomasNr = (int)preg_replace('/\D/', '', $q);   // „Nr. 12“, „#12“ → 12
+$ieskomasNr = $q !== '' ? (int)preg_replace('/\D/', '', $q) : null;   // „Nr. 12“, „#12“ → 12
 
-// Suma – visada iš eilučių (vienas tiesos šaltinis)
-$sql = 'SELECT u.uzsakymo_id, u.pateikimo_data, u.pristatymo_data, u.busena,
-               (SELECT COALESCE(SUM(up.suma), 0) FROM uzsakymo_preke up WHERE up.uzsakymo_id = u.uzsakymo_id) AS suma
-        FROM uzsakymas u WHERE u.vadybininko_id = ?';
-$params = [$manoId];
-if ($filtras) {
-    $sql .= ' AND u.busena = ?';
-    $params[] = $filtras;
-}
-if ($q !== '') {
-    $sql .= ' AND u.uzsakymo_id = ?';
-    $params[] = $ieskomasNr;
-}
-$sql .= ' ORDER BY u.pateikimo_data DESC, u.uzsakymo_id DESC';
-$stmt = $pdo->prepare($sql);
-$stmt->execute($params);
-$uzsakymai = $stmt->fetchAll();
-
-// Visų rodomų užsakymų eilutės viena užklausa
-$eilutes = [];
-if ($uzsakymai) {
-    $ids = array_column($uzsakymai, 'uzsakymo_id');
-    $vietos = implode(',', array_fill(0, count($ids), '?'));
-    $stmt = $pdo->prepare(
-        "SELECT up.eilutes_id, up.uzsakymo_id, up.kiekis, up.suma,
-                p.pavadinimas, p.gamintojas, p.modelis, p.kiekis AS sandelyje, p.pristatymas,
-                " . rodomasVardasSql('n') . " AS tiekejas
-         FROM uzsakymo_preke up
-         JOIN preke p ON p.prekes_id = up.prekes_id
-         JOIN naudotojas n ON n.naudotojo_id = p.tiekejo_id
-         WHERE up.uzsakymo_id IN ($vietos)
-         ORDER BY up.eilutes_id"
-    );
-    $stmt->execute($ids);
-    foreach ($stmt->fetchAll() as $e) {
-        $eilutes[$e['uzsakymo_id']][] = $e;
-    }
-}
+$uzsakymai = vadybininkoUzsakymai($pdo, $manoId, $filtras, $ieskomasNr);
+$eilutes   = uzsakymuEilutes($pdo, array_column($uzsakymai, 'uzsakymo_id'));
 
 $puslapioPavadinimas = 'Mano užsakymai';
 require __DIR__ . '/../includes/header.php';

@@ -4,62 +4,26 @@ require __DIR__ . '/../includes/bootstrap.php';
 tikrintiRole('Direktorius');
 
 $manoId = (int)$_SESSION['naudotojo_id'];
-
-// Galimos rolės imamos iš DB ENUM, tad pridėjus naują (pvz. 'Naudotojas') kodo keisti nereikės
-$roles = enumReiksmes($pdo, 'naudotojas', 'tipas');
-$rolesPav = fn(?string $r) => rolesPavadinimas($r);
+$roles  = visosRoles($pdo);
 
 $q       = trim($_GET['q'] ?? '');
 $filtras = in_array($_GET['role'] ?? '', $roles, true) ? $_GET['role'] : '';
 
 // --- «extend» Pakeisti naudotojo teisę ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $kam   = (int)($_POST['naudotojo_id'] ?? 0);
     $nauja = $_POST['tipas'] ?? '';
-
-    if ($kam === $manoId) {
-        grizti('klaida', 'Savo prieigos pakeisti negalite.');
+    try {
+        $n = keistiRole($pdo, (int)($_POST['naudotojo_id'] ?? 0), $nauja, $manoId);
+    } catch (RuntimeException $e) {
+        grizti('klaida', $e->getMessage());
     }
-    if (!in_array($nauja, $roles, true)) {
-        grizti('klaida', 'Neteisinga prieiga.');
-    }
-
-    $stmt = $pdo->prepare('SELECT vardas, pavarde, tipas FROM naudotojas WHERE naudotojo_id = ?');
-    $stmt->execute([$kam]);
-    $n = $stmt->fetch();
-    if (!$n) {
-        grizti('klaida', 'Naudotojas nerastas.');
-    }
-    if ($n['tipas'] === $nauja) {
-        grizti('klaida', 'Naudotojas jau turi šią prieigą.');
-    }
-
-    $pdo->prepare('UPDATE naudotojas SET tipas = ? WHERE naudotojo_id = ?')->execute([$nauja, $kam]);
-    grizti('sekme', "{$n['vardas']} {$n['pavarde']}: prieiga pakeista iš „{$rolesPav($n['tipas'])}“ į „{$rolesPav($nauja)}“.");
+    grizti('sekme', "{$n['vardas']} {$n['pavarde']}: prieiga pakeista iš „" . rolesPavadinimas($n['tipas'])
+        . '“ į „' . rolesPavadinimas($nauja) . '“.');
 }
 
 // --- Peržiūrėti naudotojus ---
-$sql = 'SELECT naudotojo_id, vardas, pavarde, pavadinimas, pastas, telefonas, tipas FROM naudotojas WHERE 1';
-$params = [];
-if ($q !== '') {
-    $sql .= ' AND (CONCAT(vardas, " ", pavarde) LIKE ? OR pavadinimas LIKE ? OR pastas LIKE ?)';
-    $like = '%' . addcslashes($q, '%_\\') . '%';
-    array_push($params, $like, $like, $like);
-}
-if ($filtras) {
-    $sql .= ' AND tipas = ?';
-    $params[] = $filtras;
-}
-$sql .= ' ORDER BY pavarde, vardas';
-$stmt = $pdo->prepare($sql);
-$stmt->execute($params);
-$naudotojai = $stmt->fetchAll();
-
-
-function nuoroda(array $keisti): string {
-    $p = array_merge(['q' => $_GET['q'] ?? null, 'role' => $_GET['role'] ?? null], $keisti);
-    return '?' . http_build_query(array_filter($p, fn($v) => $v !== null && $v !== ''));
-}
+$naudotojai = naudotojuSarasas($pdo, $q, $filtras);
+$roliuParinktys = array_combine($roles, array_map('rolesPavadinimas', $roles));
 
 $puslapioPavadinimas = 'Naudotojai';
 require __DIR__ . '/../includes/header.php';
@@ -68,7 +32,7 @@ require __DIR__ . '/../includes/header.php';
 <h1 class="mb-6 text-2xl font-semibold">Naudotojai</h1>
 
 <?= paieska($q, 'Ieškoti pagal vardą, įmonę ar el. paštą…', [],
-    pasirinkimas('role', 'Prieiga', ['' => 'Visos prieigos'] + array_combine($roles, array_map($rolesPav, $roles)), $filtras,
+    pasirinkimas('role', 'Prieiga', ['' => 'Visos prieigos'] + $roliuParinktys, $filtras,
         ['be_etiketes' => true, 'onchange' => 'this.form.submit()', 'class' => 'sm:w-56']),
     $q !== '' || $filtras !== '' ? mygtukas('Rodyti visus', 'tekstinis', ['href' => 'naudotojai.php']) : '') ?>
 
@@ -107,11 +71,11 @@ require __DIR__ . '/../includes/header.php';
             'plotis' => 'max-w-md',
             'po'     => '<p class="text-sm text-slate-500">' . htmlspecialchars($n['pastas']) . '</p>',
         ]) ?>
-            <form method="post" action="<?= htmlspecialchars(nuoroda([])) ?>"
+            <form method="post" action="<?= htmlspecialchars(uzklausosNuoroda([], ['q', 'role'])) ?>"
                   onsubmit="return confirm('Pakeisti naudotojo prieigą į „' + this.tipas.options[this.tipas.selectedIndex].text + '“?');">
                 <input type="hidden" name="naudotojo_id" value="<?= $nid ?>">
                 <div class="px-6 py-5">
-                    <?= pasirinkimas('tipas', 'Prieiga', array_combine($roles, array_map($rolesPav, $roles)), $n['tipas'], ['id' => "tipas-$nid"]) ?>
+                    <?= pasirinkimas('tipas', 'Prieiga', $roliuParinktys, $n['tipas'], ['id' => "tipas-$nid"]) ?>
                 </div>
                 <?= veiksmuJuosta(mygtukas('Atšaukti', 'tekstinis', ['type' => 'button', 'data-uzdaryti' => true]) . mygtukas('Išsaugoti')) ?>
             </form>

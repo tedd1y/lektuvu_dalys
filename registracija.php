@@ -7,45 +7,14 @@ if (isset($_SESSION['naudotojo_id'])) {
     exit;
 }
 
-$laukai = ['vardas' => '', 'pavarde' => '', 'pavadinimas' => '', 'pastas' => '', 'telefonas' => ''];
+$laukai  = REGISTRACIJOS_LAUKAI;
 $klaidos = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    foreach ($laukai as $k => $_) {
-        $laukai[$k] = trim($_POST[$k] ?? '');
-    }
-    $slaptazodis = $_POST['slaptazodis'] ?? '';
-    $pakartotas  = $_POST['slaptazodis2'] ?? '';
-
-    if ($laukai['vardas'] === '')  $klaidos[] = 'Įveskite vardą.';
-    if ($laukai['pavarde'] === '') $klaidos[] = 'Įveskite pavardę.';
-    if (!filter_var($laukai['pastas'], FILTER_VALIDATE_EMAIL)) $klaidos[] = 'Įveskite teisingą el. pašto adresą.';
-    if (mb_strlen($slaptazodis) < 6) $klaidos[] = 'Slaptažodis turi būti bent 6 simbolių.';
-    if ($slaptazodis !== $pakartotas) $klaidos[] = 'Slaptažodžiai nesutampa.';
+    [$laukai, $klaidos] = tikrintiRegistracija($pdo, $_POST);
 
     if (!$klaidos) {
-        $stmt = $pdo->prepare('SELECT 1 FROM naudotojas WHERE pastas = ?');
-        $stmt->execute([$laukai['pastas']]);
-        if ($stmt->fetch()) {
-            $klaidos[] = 'Naudotojas su tokiu el. paštu jau egzistuoja.';
-        }
-    }
-
-    if (!$klaidos) {
-        $stmt = $pdo->prepare(
-            // Naujas naudotojas teisių neturi – prieigą vėliau suteikia direktorius
-            "INSERT INTO naudotojas (vardas, pavarde, pavadinimas, pastas, slaptazodis, telefonas, tipas)
-             VALUES (?, ?, ?, ?, ?, ?, 'Naudotojas')"
-        );
-        $stmt->execute([
-            $laukai['vardas'],
-            $laukai['pavarde'],
-            $laukai['pavadinimas'] !== '' ? $laukai['pavadinimas'] : null,
-            $laukai['pastas'],
-            password_hash($slaptazodis, PASSWORD_DEFAULT),
-            $laukai['telefonas'] !== '' ? $laukai['telefonas'] : null,
-        ]);
-
+        sukurtiNaudotoja($pdo, $laukai, $_POST['slaptazodis']);
         $_SESSION['zinute'] = ['tipas' => 'sekme', 'tekstas' => 'Registracija sėkminga. Dabar galite prisijungti.'];
         header('Location: prisijungti.php');
         exit;

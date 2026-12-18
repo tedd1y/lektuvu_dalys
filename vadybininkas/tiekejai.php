@@ -5,41 +5,15 @@ tikrintiRole('Vadybininkas');
 
 $q = trim($_GET['q'] ?? '');
 
-// Tiekėjai su jų prekių skaičiumi (jei įvesta – filtruojam pagal pavadinimą)
-$sql = "SELECT n.naudotojo_id, n.vardas, n.pavarde, n.pavadinimas, n.pastas, n.telefonas,
-               " . rodomasVardasSql('n') . " AS rodomas,
-               COUNT(p.prekes_id) AS prekiu_sk
-        FROM naudotojas n
-        LEFT JOIN preke p ON p.tiekejo_id = n.naudotojo_id
-        WHERE n.tipas = 'Tiekejas'";
-$params = [];
-if ($q !== '') {
-    // Įmonės pavadinimas, o jei jo nėra – vardas ir pavardė
-    $sql .= " AND (n.pavadinimas LIKE ? OR CONCAT(n.vardas, ' ', n.pavarde) LIKE ?)";
-    $like = '%' . addcslashes($q, '%_\\') . '%';
-    $params = [$like, $like];
-}
-$sql .= ' GROUP BY n.naudotojo_id ORDER BY rodomas';
-$stmt = $pdo->prepare($sql);
-$stmt->execute($params);
-$tiekejai = $stmt->fetchAll();
+$tiekejai = tiekejuSarasas($pdo, $q);
 
 // «extend» Peržiūrėti tiekėjo siūlomas dalis – visų tiekėjų dalys viena užklausa,
 // kad popup atsidarytų iškart, be puslapio perkrovimo
-$dalysPagalTiekeja = [];
-foreach ($pdo->query(
-    "SELECT p.prekes_id, p.tiekejo_id, p.pavadinimas, p.gamintojas, p.modelis, p.kaina, p.kiekis, p.pristatymas
-     FROM preke p JOIN naudotojas n ON n.naudotojo_id = p.tiekejo_id
-     WHERE n.tipas = 'Tiekejas'
-     ORDER BY p.pavadinimas"
-) as $p) {
-    $dalysPagalTiekeja[$p['tiekejo_id']][] = $p;
-}
+$dalysPagalTiekeja = dalysPagalTiekeja($pdo);
 
 // ?id=.. (pvz. nuoroda iš dalių paieškos) – to tiekėjo popup atidaromas automatiškai
 $atidarytiId = (int)($_GET['id'] ?? 0);
-$ids = array_map('intval', array_column($tiekejai, 'naudotojo_id'));
-$nerastas = $atidarytiId && !in_array($atidarytiId, $ids, true);
+$nerastas = $atidarytiId && !in_array($atidarytiId, array_map('intval', array_column($tiekejai, 'naudotojo_id')), true);
 
 $puslapioPavadinimas = 'Tiekėjai';
 require __DIR__ . '/../includes/header.php';

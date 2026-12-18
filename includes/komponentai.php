@@ -424,3 +424,61 @@ function kiekioLaukas(string $name, int $reiksme, int $min, int $max): string
          . '<button type="button" data-zingsnis="1" aria-label="Didinti" class="' . $mygt . '">+</button>'
          . '</div>';
 }
+
+// ---------------------------------------------------------------------------
+// Dalys: formos laukai, likutis, „Į krepšelį“
+// ---------------------------------------------------------------------------
+
+// Dalies formos laukai. Naudojama pridedant (prideti_dalis.php) ir redaguojant (dalys.php popup).
+//   $v – laukų reikšmės, $kl – klaidos, $priesaga – ID priesaga, kai puslapyje kelios formos (pvz. kaina-12)
+// Kategorijų pasiūlymus (<datalist id="kategorijos">) puslapis įdeda pats – vieną kartą.
+function dalisLaukai(PDO $pdo, array $v, array $kl = [], string $priesaga = ''): string
+{
+    $id = fn(string $name) => $priesaga !== '' ? "$name-$priesaga" : $name;
+    $l  = fn(string $name, string $etikete, array $p = []) =>
+        laukas($name, $etikete, $v[$name], ['id' => $id($name), 'klaida' => $kl[$name] ?? null] + $p);
+
+    // „Pasirinkite…“ tik kol pristatymas dar nepasirinktas (naujai daliai)
+    $pristatymai = ($v['pristatymas'] === '' ? ['' => 'Pasirinkite…'] : []) + pristatymoParinktys($pdo);
+
+    return $l('pavadinimas', 'Pavadinimas', ['required' => true, 'maxlength' => 100, 'placeholder' => 'pvz. Hidraulinis siurblys'])
+        . '<div class="grid gap-4 sm:grid-cols-2">'
+        . $l('gamintojas', 'Gamintojas', ['maxlength' => 100, 'placeholder' => 'pvz. Parker'])
+        . $l('modelis', 'Modelis', ['maxlength' => 100, 'placeholder' => 'pvz. PV-200'])
+        . '</div><div class="grid gap-4 sm:grid-cols-2">'
+        . $l('kaina', 'Kaina', ['required' => true, 'inputmode' => 'decimal', 'placeholder' => '0,00', 'priedas' => '€'])
+        . $l('kiekis', 'Kiekis sandėlyje', ['required' => true, 'type' => 'number', 'min' => 0, 'inputmode' => 'numeric', 'placeholder' => '0', 'priedas' => 'vnt.'])
+        . '</div><div class="grid gap-4 sm:grid-cols-2">'
+        . $l('kategorija', 'Kategorija', ['required' => true, 'maxlength' => 100, 'placeholder' => 'pvz. Hidraulika', 'list' => 'kategorijos'])
+        . pasirinkimas('pristatymas', 'Pristatymo laikas', $pristatymai, $v['pristatymas'],
+            ['id' => $id('pristatymas'), 'required' => true, 'klaida' => $kl['pristatymas'] ?? null])
+        . '</div>';
+}
+
+// Likutis sandėlyje. krepselis.js atima tai, kas jau įdėta į krepšelį.
+function likutis(array $preke): string
+{
+    $kiekis = (int)$preke['kiekis'];
+    $tekstas = $kiekis > 0 ? $kiekis . ' vnt.' : '<span class="text-red-600">Nėra</span>';
+    return '<span data-likutis="' . (int)$preke['prekes_id'] . '" data-sandelyje="' . $kiekis . '">' . $tekstas . '</span>';
+}
+
+// Mygtukas „Į krepšelį“ (ikona, fiksuoto dydžio) – duomenis paima includes/krepselis.js
+function krepselioMygtukas(array $preke, string $tiekejas): string
+{
+    $kiekis = (int)$preke['kiekis'];
+    if ($kiekis <= 0) {
+        return ikonosMygtukas('krepselis', 'Nėra sandėlyje', ['disabled' => true], 'pagrindinis');
+    }
+
+    return ikonosMygtukas('krepselis', 'Įdėti „' . $preke['pavadinimas'] . '“ į krepšelį', [
+        'data-i-krepseli'  => true,
+        'data-id'          => (int)$preke['prekes_id'],
+        'data-pavadinimas' => $preke['pavadinimas'],
+        'data-tiekejas'    => $tiekejas,
+        'data-gamintojas'  => $preke['gamintojas'] ?? '',
+        'data-modelis'     => $preke['modelis'] ?? '',
+        'data-kaina'       => $preke['kaina'],
+        'data-sandelyje'   => $kiekis,
+    ], 'pagrindinis');
+}

@@ -6,81 +6,40 @@ tikrintiRole('Tiekejas');
 $manoId = (int)$_SESSION['naudotojo_id'];
 $q      = trim($_GET['q'] ?? '');
 
-// Grąžina mano dalį arba null (svetimų dalių nei redaguoti, nei trinti negalima)
-function manoDalis(PDO $pdo, int $id, int $manoId): ?array {
-    $stmt = $pdo->prepare('SELECT * FROM preke WHERE prekes_id = ? AND tiekejo_id = ?');
-    $stmt->execute([$id, $manoId]);
-    return $stmt->fetch() ?: null;
-}
-
 $redaguojamaId = 0;     // > 0, kai išsaugant buvo klaidų – tą popup atidarom iš naujo
-$laukai  = null;   // tos dalies įvestos reikšmės
+$laukai  = null;        // tos dalies įvestos reikšmės
 $klaidos = [];
 
 // --- Veiksmai ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id    = (int)($_POST['prekes_id'] ?? 0);
-    $dalis = manoDalis($pdo, $id, $manoId);
+    $dalis = tiekejoDalis($pdo, $id, $manoId);
     if (!$dalis) {
         grizti('klaida', 'Dalis nerasta.');
     }
 
     if (($_POST['veiksmas'] ?? '') === 'istrinti') {
-        // Dalies, kuri jau yra užsakymuose, ištrinti negalima (išliktų užsakymų istorija)
-        $stmt = $pdo->prepare('SELECT COUNT(DISTINCT uzsakymo_id) FROM uzsakymo_preke WHERE prekes_id = ?');
-        $stmt->execute([$id]);
-        $uzsakymu = (int)$stmt->fetchColumn();
-
-        if ($uzsakymu > 0) {
-            grizti('klaida', "„{$dalis['pavadinimas']}“ ištrinti negalima, nes ji yra $uzsakymu užsakyme(-uose). "
-                . 'Jei nebenorite jos siūlyti, nustatykite kiekį 0.', "d$id");
+        try {
+            istrintiDali($pdo, $dalis, $manoId);
+        } catch (RuntimeException $e) {
+            grizti('klaida', $e->getMessage(), "d$id");
         }
-
-        $pdo->prepare('DELETE FROM preke WHERE prekes_id = ? AND tiekejo_id = ?')->execute([$id, $manoId]);
         grizti('sekme', "„{$dalis['pavadinimas']}“ ištrinta.");
     }
 
     if (($_POST['veiksmas'] ?? '') === 'redaguoti') {
         [$laukai, $klaidos, $kaina] = tikrintiDali($pdo, $_POST, $manoId, $id);
-
         if (!$klaidos) {
             issaugotiDali($pdo, $laukai, $kaina, $manoId, $id);
             grizti('sekme', "„{$laukai['pavadinimas']}“ atnaujinta.", "d$id");
         }
-
-        // Klaidos – rodom tą pačią eilutę redagavimo režimu su įvestomis reikšmėmis
+        // Klaidos – rodom tą pačią dalį redagavimo lange su įvestomis reikšmėmis
         $redaguojamaId = $id;
     }
 }
 
 // --- Mano dalys ---
-$sql = 'SELECT p.*, COUNT(DISTINCT up.uzsakymo_id) AS uzsakymu
-        FROM preke p
-        LEFT JOIN uzsakymo_preke up ON up.prekes_id = p.prekes_id
-        WHERE p.tiekejo_id = ?';
-$params = [$manoId];
-if ($q !== '') {
-    $sql .= ' AND (p.pavadinimas LIKE ? OR p.gamintojas LIKE ? OR p.modelis LIKE ?)';
-    $like = '%' . addcslashes($q, '%_\\') . '%';
-    array_push($params, $like, $like, $like);
-}
-$sql .= ' GROUP BY p.prekes_id ORDER BY p.pavadinimas';
-$stmt = $pdo->prepare($sql);
-$stmt->execute($params);
-$dalys = $stmt->fetchAll();
-
-// Formos reikšmės iš DB eilutės
-function reiksmes(array $d): array {
-    return [
-        'pavadinimas' => $d['pavadinimas'],
-        'kategorija'  => $d['kategorija'] ?? '',
-        'gamintojas'  => $d['gamintojas'] ?? '',
-        'modelis'     => $d['modelis'] ?? '',
-        'kaina'       => number_format((float)$d['kaina'], 2, ',', ''),
-        'kiekis'      => (string)$d['kiekis'],
-        'pristatymas' => (string)$d['pristatymas'],
-    ];
-}
+$dalys = tiekejoDalys($pdo, $manoId, $q);
 
 $puslapioPavadinimas = 'Mano dalys';
 require __DIR__ . '/../includes/header.php';
@@ -146,7 +105,7 @@ require __DIR__ . '/../includes/header.php';
                 <input type="hidden" name="prekes_id" value="<?= $id ?>">
 
                 <div class="space-y-4 px-6 py-5">
-                    <?= dalisLaukai($pdo, $suKlaidomis ? $laukai : reiksmes($d), $suKlaidomis ? $klaidos : [], (string)$id) ?>
+                    <?= dalisLaukai($pdo, $suKlaidomis ? $laukai : dalisFormai($d), $suKlaidomis ? $klaidos : [], (string)$id) ?>
                 </div>
 
                 <?= veiksmuJuosta(

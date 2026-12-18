@@ -4,69 +4,11 @@ require __DIR__ . '/../includes/bootstrap.php';
 tikrintiRole('Vadybininkas');
 
 // --- Užsakymo pateikimas ---
+// Iš naršyklės ateina tik [{id, kiekis}, ...] – kainos ir likučiai imami iš DB
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    // Iš naršyklės ateina tik [{id, kiekis}, ...] – kainos ir likučiai imami iš DB
-    $duomenys = json_decode($_POST['krepselis'] ?? '', true);
-    if (!is_array($duomenys) || !$duomenys) {
-        grizti('klaida', 'Krepšelis tuščias.');
-    }
-
-    $kiekiai = [];
-    foreach ($duomenys as $eil) {
-        $id = (int)($eil['id'] ?? 0);
-        $k  = (int)($eil['kiekis'] ?? 0);
-        if ($id <= 0 || $k <= 0) {
-            grizti('klaida', 'Neteisingi krepšelio duomenys.');
-        }
-        $kiekiai[$id] = ($kiekiai[$id] ?? 0) + $k;
-    }
-
     try {
-        $pdo->beginTransaction();
-
-        $vietos = implode(',', array_fill(0, count($kiekiai), '?'));
-        $stmt = $pdo->prepare("SELECT prekes_id, tiekejo_id, pavadinimas, kaina, kiekis, pristatymas FROM preke WHERE prekes_id IN ($vietos) FOR UPDATE");
-        $stmt->execute(array_keys($kiekiai));
-        $prekes = array_column($stmt->fetchAll(), null, 'prekes_id');
-
-        // Kiekvienam tiekėjui – atskiras užsakymas (būseną keičia tas tiekėjas)
-        $pagalTiekeja = [];
-        foreach ($kiekiai as $id => $k) {
-            if (!isset($prekes[$id])) {
-                throw new RuntimeException('Viena iš krepšelio dalių nebeegzistuoja. Pašalinkite ją ir bandykite dar kartą.');
-            }
-            if ($k > (int)$prekes[$id]['kiekis']) {
-                throw new RuntimeException('„' . $prekes[$id]['pavadinimas'] . '“ sandėlyje liko tik ' . (int)$prekes[$id]['kiekis'] . ' vnt.');
-            }
-            $pagalTiekeja[$prekes[$id]['tiekejo_id']][$id] = $k;
-        }
-
-        // Užsakymo suma nesaugoma – ji visada skaičiuojama iš eilučių (uzsakymo_preke.suma)
-        $naujasUzsakymas = $pdo->prepare("INSERT INTO uzsakymas (vadybininko_id, pristatymo_data, busena) VALUES (?, ?, 'Pateiktas')");
-        $naujaEilute     = $pdo->prepare('INSERT INTO uzsakymo_preke (uzsakymo_id, prekes_id, kiekis, suma) VALUES (?, ?, ?, ?)');
-        $mazintiLikuti   = $pdo->prepare('UPDATE preke SET kiekis = kiekis - ? WHERE prekes_id = ?');
-        $sukurti = [];
-
-        foreach ($pagalTiekeja as $eilutes) {
-            // Užsakymas pristatomas, kai atkeliauja ilgiausiai keliaujanti dalis:
-            // max(pristatymo laikų) darbo dienomis nuo šiandien
-            // (iš intervalo imama viršutinė riba: „4 - 5 d.“ → 5, „8+ d.“ → 8)
-            $laikai = array_filter(array_map(fn($id) => pristatymoDienos($prekes[$id]['pristatymas']), array_keys($eilutes)));
-            $pristatymoData = $laikai ? poDarboDienu((int)max($laikai))->format('Y-m-d') : null;
-
-            $naujasUzsakymas->execute([$_SESSION['naudotojo_id'], $pristatymoData]);
-            $uzsakymoId = (int)$pdo->lastInsertId();
-            $sukurti[] = $uzsakymoId;
-
-            foreach ($eilutes as $id => $k) {
-                $naujaEilute->execute([$uzsakymoId, $id, $k, round($k * (float)$prekes[$id]['kaina'], 2)]);
-                $mazintiLikuti->execute([$k, $id]);   // dalys rezervuojamos iškart pateikus
-            }
-        }
-
-        $pdo->commit();
+        $sukurti = pateiktiUzsakymus($pdo, (int)$_SESSION['naudotojo_id'], krepselioKiekiai($_POST['krepselis'] ?? ''));
     } catch (RuntimeException $e) {
-        $pdo->rollBack();
         grizti('klaida', $e->getMessage());
     }
 

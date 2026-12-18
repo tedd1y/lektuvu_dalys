@@ -4,104 +4,31 @@ require __DIR__ . '/../includes/bootstrap.php';
 tikrintiRole('Vadybininkas');
 
 // Filtrai: pavadinimas, tiekėjas, kategorija, gamintojas, modelis, pristatymas
-$q          = trim($_GET['q'] ?? '');
-$tiekejoId  = (int)($_GET['tiekejas'] ?? 0);
-$kategorija = trim($_GET['kategorija'] ?? '');
-$gamintojas = trim($_GET['gamintojas'] ?? '');
-$modelis    = trim($_GET['modelis'] ?? '');
 $pristatymoParinktys = pristatymoParinktys($pdo);
-$pristatymas = isset($pristatymoParinktys[$_GET['pristatymas'] ?? '']) ? $_GET['pristatymas'] : '';
-$filtruota  = $q !== '' || $tiekejoId || $kategorija !== '' || $gamintojas !== '' || $modelis !== '' || $pristatymas !== '';
-$dalisId = (int)($_GET['dalis'] ?? 0);
-
-// raktas => [tekstas sąraše, ORDER BY]
-$rikiavimai = [
-    'kaina'        => ['Kaina ↑',     'p.kaina ASC, p.pavadinimas ASC'],
-    'kaina_desc'   => ['Kaina ↓',    'p.kaina DESC, p.pavadinimas ASC'],
-    'pavadinimas'  => ['Pavadinimas A–Z',          'p.pavadinimas ASC, p.kaina ASC'],
-    'pavadinimas_desc' => ['Pavadinimas Z–A',      'p.pavadinimas DESC, p.kaina ASC'],
-    'pristatymas'  => ['Pristatymas ↑',  'p.pristatymas ASC, p.kaina ASC'],   // ENUM rikiuojamas pagal eilės tvarką
-    'gamintojas'   => ['Gamintojas A–Z',           'p.gamintojas IS NULL, p.gamintojas ASC, p.kaina ASC'],
-    'modelis'      => ['Modelis A–Z',              'p.modelis IS NULL, p.modelis ASC, p.kaina ASC'],
+$filtrai = [
+    'q'           => trim($_GET['q'] ?? ''),
+    'tiekejas'    => (int)($_GET['tiekejas'] ?? 0),
+    'kategorija'  => trim($_GET['kategorija'] ?? ''),
+    'gamintojas'  => trim($_GET['gamintojas'] ?? ''),
+    'modelis'     => trim($_GET['modelis'] ?? ''),
+    'pristatymas' => isset($pristatymoParinktys[$_GET['pristatymas'] ?? '']) ? $_GET['pristatymas'] : '',
 ];
-$rik = array_key_exists($_GET['rik'] ?? '', $rikiavimai) ? $_GET['rik'] : 'kaina';
-$orderBy = $rikiavimai[$rik][1];
+['q' => $q, 'tiekejas' => $tiekejoId, 'kategorija' => $kategorija, 'gamintojas' => $gamintojas,
+ 'modelis' => $modelis, 'pristatymas' => $pristatymas] = $filtrai;
+$filtruota = (bool)array_filter($filtrai);
+$rik       = array_key_exists($_GET['rik'] ?? '', DALIU_RIKIAVIMAI) ? $_GET['rik'] : 'kaina';
+$dalisId   = (int)($_GET['dalis'] ?? 0);
 
-$laukai = 'p.prekes_id, p.pavadinimas, p.kategorija, p.gamintojas, p.modelis, p.kaina, p.kiekis, p.pristatymas, p.tiekejo_id,
-           ' . rodomasVardasSql('n') . ' AS tiekejas';
-
-function likeReiksme(string $s): string {
-    return '%' . addcslashes($s, '%_\\') . '%';
-}
-
-// --- Paieška pagal filtrus (be filtrų – visos dalys) ---
-$salygos = ['1'];
-$params  = [];
-if ($q !== '')          { $salygos[] = 'p.pavadinimas LIKE ?'; $params[] = likeReiksme($q); }
-if ($tiekejoId)         { $salygos[] = 'p.tiekejo_id = ?';     $params[] = $tiekejoId; }
-if ($kategorija !== '') { $salygos[] = 'p.kategorija LIKE ?';  $params[] = likeReiksme($kategorija); }
-if ($gamintojas !== '') { $salygos[] = 'p.gamintojas LIKE ?';  $params[] = likeReiksme($gamintojas); }
-if ($modelis !== '')    { $salygos[] = 'p.modelis LIKE ?';     $params[] = likeReiksme($modelis); }
-if ($pristatymas !== '') { $salygos[] = 'p.pristatymas = ?';   $params[] = $pristatymas; }
-
-$stmt = $pdo->prepare(
-    "SELECT $laukai
-     FROM preke p JOIN naudotojas n ON n.naudotojo_id = p.tiekejo_id
-     WHERE " . implode(' AND ', $salygos) . "
-     ORDER BY $orderBy"
-);
-$stmt->execute($params);
-$dalys = $stmt->fetchAll();
-
-// Tiekėjų sąrašas filtrui
-$tiekejai = $pdo->query(
-    "SELECT n.naudotojo_id, " . rodomasVardasSql('n') . " AS pav
-     FROM naudotojas n WHERE n.tipas = 'Tiekejas' ORDER BY pav"
-)->fetchAll(PDO::FETCH_KEY_PAIR);
+$dalys    = ieskotiDaliu($pdo, $filtrai, $rik);
+$tiekejai = tiekejuParinktys($pdo);
 
 // --- «extend» Palyginti panašias dalis ---
-$pasirinkta = null;
-$panasios   = [];
+$pasirinkta = $dalisId ? dalisPaieskai($pdo, $dalisId) : null;
+$panasios   = $pasirinkta ? panasiosDalys($pdo, $pasirinkta, $rik) : [];
 
-if ($dalisId) {
-    $stmt = $pdo->prepare("SELECT $laukai FROM preke p JOIN naudotojas n ON n.naudotojo_id = p.tiekejo_id WHERE p.prekes_id = ?");
-    $stmt->execute([$dalisId]);
-    $pasirinkta = $stmt->fetch() ?: null;
-}
-
-if ($pasirinkta) {
-    // Panašios = kitos dalys (bet kurio tiekėjo, ir to paties) su TUO PAČIU modeliu. Kategorija tik atmeta:
-    //   abi kategorijos užpildytos ir skiriasi → nerodom;
-    //   sutampa arba bent viena tuščia        → rodom (pirma – tos pačios kategorijos).
-    // Pasirinkta dalis be modelio panašių neturi.
-    $lygModelis    = trim((string)$pasirinkta['modelis']);
-    $lygKategorija = trim((string)$pasirinkta['kategorija']);
-
-    if ($lygModelis !== '') {
-        $stmt = $pdo->prepare(
-            "SELECT $laukai
-             FROM preke p JOIN naudotojas n ON n.naudotojo_id = p.tiekejo_id
-             WHERE p.prekes_id <> :dalis
-               AND p.modelis = :modelis
-               AND (:kategorija1 = '' OR TRIM(p.kategorija) = '' OR p.kategorija = :kategorija2)
-             ORDER BY (:kategorija3 <> '' AND p.kategorija = :kategorija4) DESC, $orderBy
-             LIMIT 20"
-        );
-        $stmt->execute([
-            'dalis'       => $pasirinkta['prekes_id'],
-            'modelis'     => $lygModelis,
-            'kategorija1' => $lygKategorija, 'kategorija2' => $lygKategorija,
-            'kategorija3' => $lygKategorija, 'kategorija4' => $lygKategorija,
-        ]);
-        $panasios = $stmt->fetchAll();
-    }
-}
-
-// Pagalbinės funkcijos
+// Nuoroda į šį puslapį, išlaikant filtrus
 function nuoroda(array $keisti): string {
-    $esami = array_intersect_key($_GET, array_flip(['q', 'tiekejas', 'kategorija', 'gamintojas', 'modelis', 'pristatymas', 'rik', 'dalis']));
-    $p = array_merge($esami, $keisti);
-    return '?' . http_build_query(array_filter($p, fn($v) => $v !== null && $v !== ''));
+    return uzklausosNuoroda($keisti, ['q', 'tiekejas', 'kategorija', 'gamintojas', 'modelis', 'pristatymas', 'rik', 'dalis']);
 }
 
 // Visos trys lentelės (lyginama, panašios, rezultatai) – vienodi stulpelių pločiai,
@@ -142,7 +69,7 @@ require __DIR__ . '/../includes/header.php';
     <?= paieskosLaukas('modelis', $modelis, 'Modelis') ?>
     <?= pasirinkimas('pristatymas', 'Pristatymas', ['' => 'Visi pristatymai'] + $pristatymoParinktys, $pristatymas,
         ['be_etiketes' => true, 'onchange' => 'this.form.submit()']) ?>
-    <?= pasirinkimas('rik', 'Rikiuoti', array_map(fn($r) => $r[0], $rikiavimai), $rik,
+    <?= pasirinkimas('rik', 'Rikiuoti', array_map(fn($r) => $r[0], DALIU_RIKIAVIMAI), $rik,
         ['be_etiketes' => true, 'onchange' => 'this.form.submit()']) ?>
     <?= pasiulymai('kategorijos', kategorijos($pdo)) ?>
 </form>

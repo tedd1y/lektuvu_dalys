@@ -5,110 +5,25 @@ tikrintiRole('Tiekejas');
 
 $manoId = (int)$_SESSION['naudotojo_id'];
 
-// Ką tiekėjas gali daryti su užsakymu (būsenos – UZSAKYMO_BUSENOS):
-// dabartinė => [nauja => [mygtuko tekstas, žinutė „Užsakymas Nr. N …“]]
-const PEREJIMAI = [
-    'Pateiktas' => [
-        'Priimtas'  => ['Priimti', 'priimtas'],
-        'Atsauktas' => ['Atmesti', 'atmestas'],
-    ],
-    'Priimtas'  => [
-        'Ivykdytas' => ['Pažymėti įvykdytu', 'pažymėtas įvykdytu'],
-    ],
-];
-
 // --- «extend» Pakeisti užsakymo būseną ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $uzsakymoId = (int)($_POST['uzsakymo_id'] ?? 0);
     $nauja      = $_POST['busena'] ?? '';
 
     try {
-        $pdo->beginTransaction();
-
-        $stmt = $pdo->prepare('SELECT busena FROM uzsakymas WHERE uzsakymo_id = ? FOR UPDATE');
-        $stmt->execute([$uzsakymoId]);
-        $dabartine = $stmt->fetchColumn();
-
-        // Užsakymo eilutės kartu su tiekėju ir likučiu
-        $stmt = $pdo->prepare(
-            'SELECT up.prekes_id, up.kiekis, p.pavadinimas, p.tiekejo_id, p.kiekis AS sandelyje
-             FROM uzsakymo_preke up JOIN preke p ON p.prekes_id = up.prekes_id
-             WHERE up.uzsakymo_id = ? FOR UPDATE'
-        );
-        $stmt->execute([$uzsakymoId]);
-        $eilutes = $stmt->fetchAll();
-
-        $manos = array_filter($eilutes, fn($e) => (int)$e['tiekejo_id'] === $manoId);
-        if ($dabartine === false || !$manos) {
-            throw new RuntimeException('Užsakymas nerastas.');
-        }
-        if (count($manos) !== count($eilutes)) {
-            throw new RuntimeException('Šiame užsakyme yra ir kitų tiekėjų dalių, todėl jo būsenos pakeisti negalite.');
-        }
-        if (!isset(PEREJIMAI[$dabartine][$nauja])) {
-            throw new RuntimeException('Šio užsakymo būsenos pakeisti į pasirinktą negalima.');
-        }
-
-        // Likutis sumažintas jau pateikiant užsakymą – atmetus jį grąžinam į sandėlį
-        if ($nauja === 'Atsauktas') {
-            grazintiLikuti($pdo, $uzsakymoId);
-        }
-
-        $pdo->prepare('UPDATE uzsakymas SET busena = ? WHERE uzsakymo_id = ?')->execute([$nauja, $uzsakymoId]);
-        $pdo->commit();
-
-        grizti('sekme', "Užsakymas Nr. $uzsakymoId " . PEREJIMAI[$dabartine][$nauja][1] . '.', "u$uzsakymoId");
+        $buvusi = keistiBusena($pdo, $uzsakymoId, $nauja, $manoId);
     } catch (RuntimeException $e) {
-        if ($pdo->inTransaction()) $pdo->rollBack();
         grizti('klaida', $e->getMessage(), "u$uzsakymoId");
     }
+    grizti('sekme', "Užsakymas Nr. $uzsakymoId " . PEREJIMAI[$buvusi][$nauja][1] . '.', "u$uzsakymoId");
 }
 
 // --- Peržiūrėti gautus užsakymus ---
 $filtras = array_key_exists($_GET['busena'] ?? '', UZSAKYMO_BUSENOS) ? $_GET['busena'] : '';
 
-// Užsakymai, kuriuose yra mano dalių
-$sql = "SELECT u.uzsakymo_id, u.pateikimo_data, u.pristatymo_data, u.busena,
-               v.vardas, v.pavarde, v.pavadinimas AS imone, v.pastas, v.telefonas,
-               " . rodomasVardasSql('v') . " AS uzsakovas
-        FROM uzsakymas u
-        JOIN naudotojas v ON v.naudotojo_id = u.vadybininko_id
-        WHERE EXISTS (SELECT 1 FROM uzsakymo_preke up JOIN preke p ON p.prekes_id = up.prekes_id
-                      WHERE up.uzsakymo_id = u.uzsakymo_id AND p.tiekejo_id = ?)";
-$params = [$manoId];
-if ($filtras) {
-    $sql .= ' AND u.busena = ?';
-    $params[] = $filtras;
-}
-$sql .= ' ORDER BY ' . busenuTvarkaSql('u.busena') . ', u.pateikimo_data DESC';
-$stmt = $pdo->prepare($sql);
-$stmt->execute($params);
-$uzsakymai = $stmt->fetchAll();
-
-// Eilutės (visos, kad matytume, ar užsakyme yra kitų tiekėjų dalių)
-$eilutes = [];
-if ($uzsakymai) {
-    $ids = array_column($uzsakymai, 'uzsakymo_id');
-    $vietos = implode(',', array_fill(0, count($ids), '?'));
-    $stmt = $pdo->prepare(
-        "SELECT up.uzsakymo_id, up.kiekis, up.suma, p.pavadinimas, p.gamintojas, p.modelis, p.tiekejo_id, p.kiekis AS sandelyje
-         FROM uzsakymo_preke up JOIN preke p ON p.prekes_id = up.prekes_id
-         WHERE up.uzsakymo_id IN ($vietos) ORDER BY up.eilutes_id"
-    );
-    $stmt->execute($ids);
-    foreach ($stmt->fetchAll() as $e) {
-        $eilutes[$e['uzsakymo_id']][] = $e;
-    }
-}
-
-// Skaičiukai filtrams
-$stmt = $pdo->prepare(
-    'SELECT u.busena, COUNT(DISTINCT u.uzsakymo_id)
-     FROM uzsakymas u JOIN uzsakymo_preke up ON up.uzsakymo_id = u.uzsakymo_id JOIN preke p ON p.prekes_id = up.prekes_id
-     WHERE p.tiekejo_id = ? GROUP BY u.busena'
-);
-$stmt->execute([$manoId]);
-$kiekPagalBusena = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+$uzsakymai       = tiekejoUzsakymai($pdo, $manoId, $filtras);
+$eilutes         = uzsakymuEilutes($pdo, array_column($uzsakymai, 'uzsakymo_id'));   // visos – matosi ir kitų tiekėjų dalys
+$kiekPagalBusena = tiekejoBusenuSkaiciai($pdo, $manoId);
 
 $puslapioPavadinimas = 'Gauti užsakymai';
 require __DIR__ . '/../includes/header.php';

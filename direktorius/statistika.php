@@ -3,43 +3,15 @@ require __DIR__ . '/../includes/bootstrap.php';
 
 tikrintiRole('Direktorius');
 
-// Kiek kokių detalių užsakyta, už kokią sumą ir kada bus pristatytos.
-// Atšaukti užsakymai neįskaičiuojami.
-// Pristatymo data – užsakyme išsaugota data (pateikimas + ilgiausias dalies pristatymo laikas darbo dienomis).
-// Rodoma vėliausia dar nepristatytų (Pateiktas / Priimtas) užsakymų data.
-$dalys = $pdo->query(
-    "SELECT p.prekes_id, p.pavadinimas, p.gamintojas, p.modelis,
-            " . rodomasVardasSql('t') . " AS tiekejas,
-            SUM(up.kiekis) AS kiekis,
-            SUM(up.suma)   AS suma,
-            SUM(u.busena IN ('Pateiktas', 'Priimtas')) AS laukiama,
-            MAX(CASE WHEN u.busena IN ('Pateiktas', 'Priimtas') THEN u.pristatymo_data END) AS pristatymo_data
-     FROM uzsakymo_preke up
-     JOIN uzsakymas u  ON u.uzsakymo_id = up.uzsakymo_id
-     JOIN preke p      ON p.prekes_id = up.prekes_id
-     JOIN naudotojas t ON t.naudotojo_id = p.tiekejo_id
-     WHERE u.busena <> 'Atsauktas'
-     GROUP BY p.prekes_id
-     ORDER BY kiekis DESC, suma DESC"
-)->fetchAll();
+// Kiek kokių dalių užsakyta, už kokią sumą ir kada bus pristatytos (atšaukti neįskaičiuojami)
+$dalys = uzsakytosDalys($pdo);
 
 $visoKiekis = array_sum(array_column($dalys, 'kiekis'));
 $visoSuma   = array_sum(array_column($dalys, 'suma'));
 
 // --- Diagramos ---
-// Skritulinė: kiek užsakymų turi dalių su kiekvienu pristatymo intervalu (visi ENUM intervalai, net ir su 0).
-// Užsakymas su skirtingų intervalų dalimis įskaičiuojamas į kiekvieną iš jų.
-$pagalPristatyma = array_fill_keys(enumReiksmes($pdo, 'preke', 'pristatymas'), 0);
-foreach ($pdo->query(
-    "SELECT p.pristatymas, COUNT(DISTINCT u.uzsakymo_id) AS kiek
-     FROM uzsakymo_preke up
-     JOIN uzsakymas u ON u.uzsakymo_id = up.uzsakymo_id
-     JOIN preke p     ON p.prekes_id = up.prekes_id
-     WHERE u.busena <> 'Atsauktas'
-     GROUP BY p.pristatymas"
-) as $r) {
-    $pagalPristatyma[$r['pristatymas']] = (int)$r['kiek'];
-}
+// Skritulinė: užsakymų skaičius pagal pristatymo intervalą
+$pagalPristatyma = uzsakymaiPagalPristatyma($pdo);
 
 // Stulpelinė: kiek išleista kiekvienai nupirktai prekei (didžiausios viršuje)
 $pagalSuma = $dalys;

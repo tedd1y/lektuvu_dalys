@@ -21,14 +21,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($pastas === '' || $slaptazodis === '') {
         $klaida = 'Užpildykite visus laukus.';
     } else {
-        $stmt = $pdo->prepare(
-            'SELECT naudotojo_id, vardas, pavarde, slaptazodis, tipas
-             FROM naudotojas WHERE pastas = ?'
-        );
-        $stmt->execute([$pastas]);
-        $naudotojas = $stmt->fetch();
-
-        if ($naudotojas && password_verify($slaptazodis, $naudotojas['slaptazodis'])) {
+        $naudotojas = tikrintiPrisijungima($pdo, $pastas, $slaptazodis);
+        if ($naudotojas) {
             session_regenerate_id(true);
             $_SESSION['naudotojo_id'] = $naudotojas['naudotojo_id'];
             $_SESSION['vardas']       = $naudotojas['vardas'];
